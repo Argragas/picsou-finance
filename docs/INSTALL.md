@@ -399,6 +399,7 @@ Everything is optional. `docker/.env.example` holds the same variables with thei
 | `POSTGRES_PASSWORD` | `picsou` | Set before the first launch. Shared by the app and PostgreSQL |
 | `JWT_SECRET` | generated | `openssl rand -base64 48` |
 | `CRYPTO_ENCRYPTION_KEY` | generated | `openssl rand -base64 32` |
+| `APP_TELEMETRY_DSN` | empty | Anonymous reports. Empty: the collector of an official release, and nothing is sent before an administrator accepts ([details](features/telemetry.md)). An address: your own collector. `off`: no reports and no question |
 | `APP_USERNAME`, `APP_PASSWORD_HASH` | none | Create the administrator without the wizard: `htpasswd -bnBC 12 "" YOUR_PASSWORD \| tr -d ':\r\n'` |
 | `ENABLEBANKING_*` | none | Configure Enable Banking without the wizard. The return address must be `https://` |
 | `<BANK>_AUTH_URL` | `http://<bank>-auth:8001` (`revolut`: port 8002) | Address of a connector you run elsewhere, for example `BNP_AUTH_URL`. It also wins over `APP_NATIVE_SIDECARS`. The names are in [`sidecars.tsv`](../backend-rs/src/sidecars.tsv) |
