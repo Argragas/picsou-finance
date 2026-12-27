@@ -127,7 +127,7 @@ the account's type or currency deletes and redraws it (none for another type, or
 ### What the account list sees
 
 `RealEstateMetadataResponse` carries two fields the estimator does not use, both read by the
-account card (see [accounts-overview.md](./accounts-overview.md#account-card-anatomy)):
+account card (see [accounts-overview.md](./accounts-overview.md#account-list)):
 
 - **`propertyKind`** — `property_type` run through `PropertyKind.parse`. The raw column stays
   on the response for the form, but anything branching on the kind reads the parsed value, so

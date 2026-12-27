@@ -317,7 +317,7 @@ every 6 h, and offers "Install Picsou x.y.z" in the tray **and** inside the main
   button. The close button leaves while the installer runs, so the banner, the only sign of it,
   cannot be hidden then. Dismissing it persists the version in
   `useAppStore` so the banner stays hidden for that version and returns only for a newer one. In
-  **Settings → System**, "Check for updates" runs `check_desktop_update` (instead of the Docker
+  **Settings → Workspace & System**, "Check for updates" runs `check_desktop_update` (instead of the Docker
   backend instance-status check) and shows either "Up to date" or the available version with an
   Install button.
 - The tray entry and in-window Install buttons share the same serialized state (`UpdateState`), so
@@ -364,7 +364,7 @@ every 6 h, and offers "Install Picsou x.y.z" in the tray **and** inside the main
 
 #### Nightly channel
 
-**Settings → System → Nightly versions** adds the nightlies to the updates of this computer
+**Settings → Workspace & System → Nightly versions** adds the nightlies to the updates of this computer
 ([why it works this way](../decisions/2026-12-23-stable-and-nightly-channels.md)).
 
 - **Publishing.** Actions > **Publish nightly** calls `desktop-release.yml` with the commit whose images it
