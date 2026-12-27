@@ -1164,6 +1164,15 @@ export interface YomoniConnectionStatus {
   lastSyncedAt: string | null
 }
 
+export interface Trading212ConnectionStatus {
+  connected: boolean
+  status: 'CONNECTED' | 'ERROR' | 'REAUTH_REQUIRED' | null
+  lastSyncedAt: string | null
+  /** The last import of orders, dividends and cash movements; FORBIDDEN when the key cannot read one of them. */
+  historyStatus: 'COMPLETE' | 'FORBIDDEN' | 'FAILED' | null
+  historyRunning: boolean
+}
+
 export interface YomoniSyncResponse {
   contracts: number
 }

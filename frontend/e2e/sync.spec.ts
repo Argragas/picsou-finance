@@ -28,6 +28,7 @@ test.describe('Connections page', () => {
       'SimpleFIN',
       'Wise Jars',
       'Yomoni',
+      'Trading 212',
       'Amundi',
       'Crédit Mutuel / CIC Épargne Salariale',
       'Natixis Interépargne',

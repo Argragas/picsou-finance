@@ -29,6 +29,7 @@ export const syncKeys = {
   ibkr: () => [...syncKeys.all, 'ibkr'] as const,
   simplefin: () => [...syncKeys.all, 'simplefin'] as const,
   yomoni: () => [...syncKeys.all, 'yomoni'] as const,
+  trading212: () => [...syncKeys.all, 'trading212'] as const,
   wise: () => [...syncKeys.all, 'wise'] as const,
   exchanges: () => [...syncKeys.all, 'exchanges'] as const,
   wallets: () => [...syncKeys.all, 'wallets'] as const,

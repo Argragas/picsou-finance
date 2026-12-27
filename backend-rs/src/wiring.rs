@@ -786,6 +786,9 @@ impl ConnectionRemoval for SyncConnectionRemoval {
                 crate::sync::simplefin::delete_connection(&state, conn, member_id).await?
             }
             K::Yomoni => crate::sync::yomoni::delete_connection(&mut *conn, member_id).await?,
+            K::Trading212 => {
+                crate::sync::trading212::delete_connection(&state, conn, member_id).await?
+            }
             K::Wise => crate::sync::wise::delete_connection(&state, conn, member_id).await?,
             K::Louve => {
                 let removal =
@@ -837,6 +840,7 @@ fn sidecar_bank(kind: ConnectionKind) -> Option<SidecarBank> {
         | K::Lbp
         | K::Louve
         | K::Simplefin
+        | K::Trading212
         | K::Wallet
         | K::Wise
         | K::Yomoni => None,

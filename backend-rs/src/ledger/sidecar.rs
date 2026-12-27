@@ -1283,7 +1283,7 @@ impl SourceSyncResult {
                     || (code.is_none() && message == Some("SESSION_EXPIRED"))
             }
             "louve" => matches!(code, Some("SESSION_EXPIRED" | "INVALID_SESSION_STATE")),
-            "ibkr" | "simplefin" | "wise" => code == Some("SESSION_EXPIRED"),
+            "ibkr" | "simplefin" | "trading212" | "wise" => code == Some("SESSION_EXPIRED"),
             _ => SidecarBank::from_source(source).is_some_and(|bank| {
                 bank.parse(code)
                     .is_some_and(|error| bank.needs_reauth(error))

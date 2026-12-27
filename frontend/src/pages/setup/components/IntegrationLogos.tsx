@@ -269,6 +269,15 @@ export function BienpreterLogo({ className }: LogoProps) {
   )
 }
 
+/** Trading 212 — monochrome rising-line emblem. */
+export function Trading212Logo({ className }: LogoProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M3 17.2 9.6 10l4 3.6L19 7.5h-3.6V4.5H21v9h-3V9.8l-4.2 7.4-4-3.6-4.6 5.9L3 17.2Z" />
+    </svg>
+  )
+}
+
 /** Yomoni — geometric monochrome Y emblem. */
 export function YomoniLogo({ className }: LogoProps) {
   return (

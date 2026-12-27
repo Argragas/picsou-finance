@@ -84,6 +84,8 @@ const V33_BIENPRETER_SIDECAR_SESSION: &str =
 const V34_CROWDFUNDING_NET_INTEREST: &str =
     include_str!("migrations/V34__crowdfunding_net_interest.sql");
 
+const V35_TRADING212_CONNECTION: &str = include_str!("migrations/V35__trading212_connection.sql");
+
 /// Metadata table tracking applied SQLite schema migrations.
 pub const HISTORY_TABLE: &str = "picsou_sqlite_migrations";
 
@@ -385,6 +387,13 @@ pub fn migrations() -> Vec<SqliteMigration> {
             description: "crowdfunding net interest",
             sql: V34_CROWDFUNDING_NET_INTEREST,
             checksum: sha256_checksum(V34_CROWDFUNDING_NET_INTEREST),
+            mode: MigrationMode::Transactional,
+        },
+        SqliteMigration {
+            version: "35",
+            description: "trading212 connection",
+            sql: V35_TRADING212_CONNECTION,
+            checksum: sha256_checksum(V35_TRADING212_CONNECTION),
             mode: MigrationMode::Transactional,
         },
     ]

@@ -13,6 +13,7 @@ import { CorumPanel } from './CorumPanel'
 import { DegiroPanel } from './DegiroPanel'
 import { FortuneoPanel } from './FortuneoPanel'
 import { IbkrPanel } from './IbkrPanel'
+import { Trading212Panel } from './Trading212Panel'
 import { LbpPanel } from './LbpPanel'
 import { LouvePanel } from './LouvePanel'
 import { NatixisPanel } from './NatixisPanel'
@@ -43,6 +44,7 @@ export const CONNECTOR_PANELS = {
   degiro: DegiroPanel,
   fortuneo: FortuneoPanel,
   ibkr: IbkrPanel,
+  trading212: Trading212Panel,
   lbp: LbpPanel,
   louve: LouvePanel,
   natixis: NatixisPanel,

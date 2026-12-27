@@ -8,6 +8,7 @@ mod louve;
 mod member_sync;
 mod recurring_detection;
 mod simplefin;
+mod trading212;
 
 async fn rule(app: &picsou::testing::TestApp, member: i64, kind: &str, pattern: &str) -> i64 {
     let category = picsou::ledger::categorize::categories_by_slug(

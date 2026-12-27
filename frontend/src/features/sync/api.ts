@@ -2,6 +2,7 @@ import { api } from '@/lib/api-client'
 import { z } from 'zod'
 import type {
   Account,
+  Trading212ConnectionStatus,
   YomoniConnectionStatus,
   YomoniSyncResponse,
   AddCryptoExchangeRequest,
@@ -881,6 +882,17 @@ export const yomoniApi = {
   sync: () => api.post<YomoniSyncResponse>('/yomoni/sync').then(r => r.data),
 
   disconnect: () => api.delete('/yomoni/connection').then(r => r.data),
+}
+
+export const trading212Api = {
+  getStatus: () => api.get<Trading212ConnectionStatus>('/trading212/status').then(r => r.data),
+
+  connect: (apiKey: string, apiSecret: string) =>
+    api.post('/trading212/connect', { apiKey, apiSecret }).then(r => r.data),
+
+  sync: () => api.post('/trading212/sync').then(r => r.data),
+
+  disconnect: () => api.delete('/trading212/connection').then(r => r.data),
 }
 
 export const wiseApi = {

@@ -1,0 +1,79 @@
+# Feature: Trading 212
+
+> Last updated: 2026-12-27
+
+> **Unverified.** Written from the [official API reference](https://docs.trading212.com/api), and tested on
+> synthetic answers alone. Nobody has run it on a real account yet: compare the balance, a purchase and a sale
+> with the ones Trading 212 shows.
+
+## Context
+
+Imports a Trading 212 Invest or Stocks ISA account: positions, cash, orders, dividends, deposits, withdrawals,
+fees and interest. Trading 212 has no API for CFD accounts. The API is in beta (v0).
+
+## How it works
+
+1. In the Trading 212 app: **Settings → API (Beta) → Generate API key**. The key needs the account data,
+   portfolio and history (orders, dividends, transactions) permissions, and never the one that places orders.
+   The secret is shown once. If the key is restricted to trusted IP addresses, the address of the server that
+   runs Picsou must be among them.
+2. **Connections → Trading 212**: the key is tried by reading the account, then stored encrypted
+   (`trading212_connection`, one row per member) with the positions it gave.
+3. The history follows in the background. The panel shows it while it runs, and says when the key lacks a
+   permission (`FORBIDDEN`, the other parts are imported) or when it failed (`FAILED`, nothing of it is
+   written).
+
+Each sync (the button, Sync All, the daily job, MCP) does the same. The account is a `COMPTE_TITRES` whose
+external id is `t212_<account id>`.
+
+### Mapping
+
+| Trading 212 | Picsou |
+|---|---|
+| position, `walletImpact.currentValue` and `totalCost` | line under its ISIN, value in euros, gain = value − cost |
+| `cash.availableToTrade + inPies + reservedForOrders` | cash |
+| order with a `TRADE` fill | `BUY` / `SELL`, id `fill-<fill id>` |
+| dividend | `DIVIDEND`, id `div-<reference>` |
+| `DEPOSIT`, `WITHDRAW`, `TRANSFER` | `TRANSFER`, id `tx-<reference>` |
+| `FEE` | `FEE` |
+| `INTEREST_ON_FREE_CASH`, `LENDING_INTEREST` | `INTEREST` |
+
+### Key files
+
+- `backend-rs/src/sync/trading212/client.rs`: the GET requests, the pages, the rate limit
+- `backend-rs/src/sync/trading212/mapping.rs`: answers to a snapshot
+- `backend-rs/src/sync/trading212/service.rs`: connect, sync, status, the history import
+- `frontend/src/components/sync/Trading212Panel.tsx`
+
+## Technical choices
+
+| Choice | Why |
+|---|---|
+| Written through the snapshot contract | [ADR](../decisions/2026-12-27-trading-212-through-the-snapshot-contract.md) |
+| Values from `walletImpact` | `currentPrice` is in the instrument's currency, which is pence for London |
+| Balance = positions + cash | `totalValue` was read at another moment, and the contract checks the sum |
+| Only the query of `nextPagePath` is used | the key must never follow a host or a path an answer names |
+| A 429 waits for `x-ratelimit-reset` (60 s at most, 3 times) | limits are per account and per endpoint |
+
+## Gotchas
+
+- **`netValue` is read as the cash that moved, taxes included.** The reference does not say so. If it is net of
+  them, `mapping::unit_price` and the amount of a trade are off by the fees. Check it first on a real account.
+- **Corporate actions are skipped** (splits, spin-offs, stock dividends): the position counts them, no operation
+  shows them. The log gives their number.
+- **An account in another currency than the euro is refused** (`UNSUPPORTED_CURRENCY`).
+- **No past curve**: the balance history starts on the day of the connection.
+- Positions missing from an answer while the summary says money is invested: `PORTFOLIO_INCOMPLETE`, nothing
+  is written.
+- A key replaced or removed during an import: `revision` no longer matches, and the import writes nothing.
+- Pies are not told apart: their positions are in the account's.
+
+## Tests
+
+- `backend-rs/tests/integration/sync/trading212.rs`, and the unit tests of `mapping.rs`
+- `frontend/src/pages/sync/Trading212Tab.test.tsx`
+
+## Links
+
+- [Snapshot contract](./snapshot-contract.md)
+- [Bank sync](./bank-sync.md)

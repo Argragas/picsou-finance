@@ -73,6 +73,7 @@ pub const PROVIDER_VALUED: &[&str] = &[
     FORTUNEO,
     BNP,
     HELLO_BANK,
+    crate::sync::trading212::PROVIDER,
 ];
 
 /// Accounts never priced from market quotes: Natixis and CMES employer funds (provider-valued)
@@ -173,6 +174,7 @@ const BUILT_IN_NAMES: &[&str] = &[
     "SimpleFIN",
     "Sofidy",
     "Trade Republic",
+    "Trading 212",
     "Wise Jars",
     "Yomoni",
 ];
@@ -367,6 +369,7 @@ mod tests {
             crate::sync::louve::scpi::DISPLAY_NAME,
             crate::sync::wise::PROVIDER,
             crate::sync::yomoni::PROVIDER,
+            crate::sync::trading212::PROVIDER,
         ] {
             assert!(is_built_in_name(name), "{name}");
         }

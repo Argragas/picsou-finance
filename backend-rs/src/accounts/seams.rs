@@ -153,6 +153,7 @@ pub enum ConnectionKind {
     Simplefin,
     Wise,
     Yomoni,
+    Trading212,
     Degiro,
     Corum,
     Louve,

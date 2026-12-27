@@ -65,6 +65,8 @@ import {
   useSyncSimplefin,
   useYomoniStatus,
   useSyncYomoni,
+  useTrading212Status,
+  useSyncTrading212,
   useWiseStatus,
   useSyncWise,
   useLouveStatus,
@@ -77,7 +79,7 @@ import { ConnectorDiagnostic } from './ConnectorDiagnostic'
 import type { SignInTarget } from './SyncAllSignIn'
 import type { SidecarProviderId } from '@/features/sync/providers'
 import { extractTypedErrorCode, sanitizeConnectorErrorCode, SIDECAR_PROVIDER_TO_CONNECTOR_ID } from '@/lib/connector-report'
-import { formatApiError, formatCryptoExchangeError, formatTrAuthError, formatYomoniError, isTrAttemptOverError, isTrInvalidSessionStateError, isTrSessionDeadError } from '@/lib/errors'
+import { formatApiError, formatCryptoExchangeError, formatTrAuthError, formatTrading212Error, formatYomoniError, isTrAttemptOverError, isTrInvalidSessionStateError, isTrSessionDeadError } from '@/lib/errors'
 import { TrAppConfirmation } from '@/components/sync/TrAppConfirmation'
 import { syncKeys } from '@/features/sync/keys'
 import { isRevolutReady, revolutErrorLabel } from '@/features/sync/revolut-phase'
@@ -113,7 +115,7 @@ type SyncConnection = {
   running?: boolean
   id: string
   providerType: 'bank' | 'exchange' | 'wallet' | 'tr' | 'finary' | 'revolut' | 'degiro'
-    | 'ibkr' | 'simplefin' | 'wise' | 'yomoni' | 'louve' | (typeof SIDECAR_PROVIDER_TO_CONNECTOR_ID)[SidecarProviderId]
+    | 'ibkr' | 'simplefin' | 'wise' | 'yomoni' | 'trading212' | 'louve' | (typeof SIDECAR_PROVIDER_TO_CONNECTOR_ID)[SidecarProviderId]
   syncSidecar?: ReturnType<typeof useProviderSync>['mutate']
   retryStatus?: () => void
   failureCode?: string
@@ -161,6 +163,7 @@ const ProviderIcon: Record<SyncConnection['providerType'], React.ComponentType<{
   ibkr: ChartLineUp,
   simplefin: Bank,
   yomoni: ChartLineUp,
+  trading212: ChartLineUp,
   wise: PiggyBank,
   amex: CreditCard,
   corum: Buildings,
@@ -339,6 +342,7 @@ export function SyncAllModal({ open, onOpenChange, onActiveSyncChange }: SyncAll
   const { data: ibkrStatus } = useIbkrStatus()
   const { data: simplefinStatus } = useSimplefinStatus()
   const { data: yomoniStatus } = useYomoniStatus()
+  const { data: trading212Status } = useTrading212Status()
   const { data: wiseStatus } = useWiseStatus()
   const { data: louveStatus } = useLouveStatus()
   const { data: accounts } = useAccounts()
@@ -407,6 +411,12 @@ export function SyncAllModal({ open, onOpenChange, onActiveSyncChange }: SyncAll
       reauth: yomoniStatus?.status === 'REAUTH_REQUIRED',
     },
     {
+      type: 'trading212' as const, name: 'Trading 212', provider: 'Trading 212',
+      active: trading212Status?.connected ?? false, lastSyncedAt: trading212Status?.lastSyncedAt ?? null,
+      failed: trading212Status?.status === 'ERROR' || trading212Status?.status === 'REAUTH_REQUIRED',
+      reauth: trading212Status?.status === 'REAUTH_REQUIRED',
+    },
+    {
       type: 'wise' as const, name: 'Wise Jars', provider: 'Wise Jars',
       active: wiseStatus?.connected ?? false, lastSyncedAt: wiseStatus?.lastSyncedAt ?? null,
       failed: wiseStatus?.status === 'ERROR' || wiseStatus?.status === 'REAUTH_REQUIRED',
@@ -444,6 +454,7 @@ export function SyncAllModal({ open, onOpenChange, onActiveSyncChange }: SyncAll
   const syncIbkrMutation         = useSyncIbkr()
   const syncSimplefinMutation    = useSyncSimplefin()
   const syncYomoniMutation = useSyncYomoni()
+  const syncTrading212Mutation = useSyncTrading212()
   const syncWiseMutation         = useSyncWise()
   const startRevolutMutation     = useStartRevolutSync()
   const confirmRevolutMutation   = useConfirmRevolutSync()
@@ -707,6 +718,9 @@ export function SyncAllModal({ open, onOpenChange, onActiveSyncChange }: SyncAll
       case 'yomoni':
         syncYomoniMutation.mutate(undefined, rowCallbacks(err => formatYomoniError(err, t, 'sync.yomoni.errors.syncFailed')))
         break
+      case 'trading212':
+        syncTrading212Mutation.mutate(undefined, rowCallbacks(err => formatTrading212Error(err, t, 'sync.trading212.errors.syncFailed')))
+        break
       case 'wise':
         syncWiseMutation.mutate(undefined, rowCallbacks(formatGeneric))
         break
@@ -752,6 +766,7 @@ export function SyncAllModal({ open, onOpenChange, onActiveSyncChange }: SyncAll
     syncIbkrMutation,
     syncSimplefinMutation,
     syncYomoniMutation,
+    syncTrading212Mutation,
     syncWiseMutation,
     startRevolutMutation,
     syncLouveMutation,

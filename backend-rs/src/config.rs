@@ -628,6 +628,11 @@ pub const SYNC_URLS: &[(&str, &str, &str)] = &[
     ),
     ("yomoni-api", "YOMONI_API_URL", "https://yomoni.fr/private"),
     (
+        "trading212",
+        "TRADING212_API_URL",
+        "https://live.trading212.com/api/v0",
+    ),
+    (
         "ibkr-flex",
         "IBKR_FLEX_URL",
         "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService",

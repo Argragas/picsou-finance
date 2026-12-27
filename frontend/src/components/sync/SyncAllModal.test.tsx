@@ -80,6 +80,8 @@ function mockStatusEndpoints(exchanges: unknown[] = [], sidecars?: Map<string, u
         return Promise.resolve({ data: simplefinStatus })
       case '/yomoni/status':
         return Promise.resolve({ data: yomoniStatus })
+      case '/trading212/status':
+        return Promise.resolve({ data: trading212Status })
       case '/wise/status':
         return Promise.resolve({ data: wiseStatus })
       case '/amex/status':
@@ -117,6 +119,7 @@ let banksFixture: unknown[] = []
 let amundiStatus: Record<string, unknown>
 let simplefinStatus: Record<string, unknown>
 let yomoniStatus: Record<string, unknown>
+let trading212Status: Record<string, unknown>
 let wiseStatus: Record<string, unknown>
 let ibkrStatus: Record<string, unknown>
 let accountsFixture: unknown[]
@@ -241,6 +244,7 @@ function resetFixtures() {
   amundiStatus = AMUNDI_INACTIVE
   simplefinStatus = SIMPLEFIN_DISCONNECTED
   yomoniStatus = { connected: false, status: null, lastSyncedAt: null }
+  trading212Status = { connected: false, status: null, lastSyncedAt: null }
   wiseStatus = SIMPLEFIN_DISCONNECTED
   ibkrStatus = SIMPLEFIN_DISCONNECTED
   amexStatus = AMUNDI_INACTIVE
@@ -553,6 +557,22 @@ describe('SyncAllModal session providers', () => {
     fireEvent.click(within(row).getByRole('button'))
     await expectSignInView('sync.yomoni.email')
     expect(apiPost).not.toHaveBeenCalledWith('/yomoni/sync')
+  })
+
+  it('syncs a connected Trading 212 row, and asks for a new key once it is refused', async () => {
+    trading212Status = { connected: true, status: 'CONNECTED', lastSyncedAt: '2026-12-06T08:00:00Z' }
+    apiPost.mockResolvedValue({ data: null })
+    const { unmount } = renderModal()
+    const row = async () => (await screen.findByText('Trading 212')).closest('li') as HTMLElement
+    fireEvent.click(within(await row()).getByRole('button'))
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/trading212/sync'))
+    unmount()
+
+    trading212Status = { ...trading212Status, status: 'REAUTH_REQUIRED' }
+    renderModal()
+    fireEvent.click(within(await row()).getByRole('button'))
+    await expectSignInView('sync.trading212.apiKey')
+    expect(apiPost).toHaveBeenCalledTimes(1)
   })
 
   it('lists Wise Jars when connected and syncs through its endpoint', async () => {
