@@ -186,11 +186,14 @@ jobs:
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
           cd dist
-          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          # A repository without a release, such as a fresh fork, has nothing to compare with.
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name) || release=""
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          gh release edit "$TAG" --prerelease --title "Nightly $NIGHTLY_VERSION" -R "$GITHUB_REPOSITORY" --notes "Built from \`main\` before the next release, for testing. It can migrate your data, and an older version cannot open it afterwards.
-
-          [What it adds to $release]($url/compare/$release...$REF). The stable version is [$release]($url/releases/latest)."
+          notes="Built from \`main\` before the next release, for testing. It can migrate your data, and an older version cannot open it afterwards."
+          if [ -n "$release" ]; then
+            notes+=$'\n\n'"[What it adds to $release]($url/compare/$release...$REF). The stable version is [$release]($url/releases/latest)."
+          fi
+          gh release edit "$TAG" --prerelease --title "Nightly $NIGHTLY_VERSION" -R "$GITHUB_REPOSITORY" --notes "$notes"
           gh release view "$TAG" --json assets --jq '.assets[].name' -R "$GITHUB_REPOSITORY" | while read -r asset; do
             [ -e "$asset" ] || gh release delete-asset "$TAG" "$asset" --yes -R "$GITHUB_REPOSITORY"
           done

@@ -72,7 +72,8 @@ jobs:
             '.[].image, ([.[].base // empty] | unique[] | "\($repo)/sidecar-\(.)")')
           source="sha-${SHA::7}"
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          # A repository without a release, such as a fresh fork, has nothing to compare with.
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name) || release=""
           # Every image is checked before the first tag moves, so a missing one leaves the previous
           # nightly whole. A run that fails later converges when it is run again.
           for image in $images; do
@@ -83,7 +84,7 @@ jobs:
           done
           {
             echo "## nightly is now \`$source\`"
-            echo "[What it adds to $release]($url/compare/$release...$SHA)"
+            if [ -n "$release" ]; then echo "[What it adds to $release]($url/compare/$release...$SHA)"; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   # After the images: a failed desktop build leaves them published, and "Re-run failed jobs" builds

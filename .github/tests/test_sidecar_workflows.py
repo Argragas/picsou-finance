@@ -895,7 +895,7 @@ class NightlyChannelTest(unittest.TestCase):
 
     SHA = "0123456789abcdef0123456789abcdef01234567"
 
-    def run_publish(self, missing=""):
+    def run_publish(self, missing="", release="echo 1.2.3"):
         """Runs the publishing step with a fake registry; returns the result and the docker calls."""
         step = _load(NIGHTLY_WORKFLOW)["jobs"]["publish"]["steps"][-1]
         with tempfile.TemporaryDirectory() as directory:
@@ -905,7 +905,7 @@ class NightlyChannelTest(unittest.TestCase):
             docker.write_text(
                 f'#!/bin/sh\necho "$*" >> "{log}"\n'
                 f'case "$*" in *"inspect {missing or "none"}:"*) exit 1;; esac\n', encoding="utf-8")
-            gh.write_text("#!/bin/sh\necho 1.2.3\n", encoding="utf-8")
+            gh.write_text(f"#!/bin/sh\n{release}\n", encoding="utf-8")
             for stub in (docker, gh):
                 stub.chmod(0o755)
             result = subprocess.run(
@@ -914,7 +914,18 @@ class NightlyChannelTest(unittest.TestCase):
                      "REGISTRY": "ghcr.io", "GITHUB_REPOSITORY": "Owner/Repo",
                      "GITHUB_SERVER_URL": "https://github.com", "GITHUB_STEP_SUMMARY": str(summary)},
                 capture_output=True, text=True)
+            self.summary = summary.read_text(encoding="utf-8") if summary.exists() else ""
             return result, log.read_text(encoding="utf-8").splitlines()
+
+    def test_a_repository_without_a_release_publishes_a_nightly(self):
+        # `gh api` prints the body of a 404 on stdout, --jq or not.
+        for release, link in (("echo 1.2.3", True), ("echo '{\"message\":\"Not Found\"}'; exit 1", False)):
+            with self.subTest(link=link):
+                result, calls = self.run_publish(release=release)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(any(" create " in call for call in calls))
+                self.assertEqual("/compare/1.2.3..." in self.summary, link)
+                self.assertNotIn("Not Found", self.summary)
 
     def test_every_published_image_moves_to_the_same_commit(self):
         result, calls = self.run_publish()
