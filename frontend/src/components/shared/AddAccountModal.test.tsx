@@ -174,6 +174,12 @@ vi.mock('@/components/sync/YomoniPanel', () => ({
   ),
 }))
 
+vi.mock('@/components/sync/Trading212Panel', () => ({
+  Trading212Panel: ({ onConnected }: { onConnected?: () => void }) => (
+    <button onClick={() => connect('trading212', onConnected)}>trading212-wizard</button>
+  ),
+}))
+
 vi.mock('@/components/sync/AmexPanel', () => ({
   AmexPanel: ({ onConnected }: { onConnected?: () => void }) => (
     <button onClick={() => connect('amex', onConnected)}>amex-wizard</button>
@@ -570,6 +576,7 @@ describe.each([
   ['sync.corum.title', 'corum'],
   ['sync.sofidy.title', 'sofidy'],
   ['sync.yomoni.title', 'yomoni'],
+  ['sync.trading212.title', 'trading212'],
 ])('AddAccountModal %s', (title, panel) => {
   it('opens the connector, then lists only the accounts it brought until Done', () => {
     const onOpenChange = vi.fn()

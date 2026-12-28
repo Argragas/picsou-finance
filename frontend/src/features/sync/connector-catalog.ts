@@ -30,6 +30,7 @@ import {
   SofidyLogo,
   TradeRepublicLogo,
   WiseLogo,
+  Trading212Logo,
   YomoniLogo,
 } from '@/pages/setup/components/IntegrationLogos'
 
@@ -54,11 +55,11 @@ export type SyncConnectorId =
   | 'banks' | 'sg' | 'bnp' | 'bourso' | 'fortuneo' | 'lbp' | 'caisse-epargne' | 'banque-populaire' | 'cic'
   | 'revolut' | 'amex' | 'wise' | 'simplefin' | 'tr' | 'bourse-direct' | 'degiro' | 'ibkr' | 'amundi'
   | 'cmes' | 'natixis' | 'exchanges' | 'wallets' | 'corum' | 'sofidy' | 'premiere-brique' | 'bienpreter' | 'bricks' | 'louve' | 'finary' | 'actual'
-  | 'homebank' | 'visibility' | 'yomoni'
+  | 'homebank' | 'visibility' | 'yomoni' | 'trading212'
 
 export type AddAccountSourceKey =
   | 'banks' | 'sg' | 'bnp' | 'bourso' | 'fortuneo' | 'lbp' | 'caisseEpargne' | 'banquePopulaire' | 'revolut'
-  | 'amex' | 'wise' | 'simplefin' | 'yomoni' | 'tr' | 'bourseDirect' | 'degiro' | 'ibkr' | 'amundi' | 'natixis'
+  | 'amex' | 'wise' | 'simplefin' | 'yomoni' | 'trading212' | 'tr' | 'bourseDirect' | 'degiro' | 'ibkr' | 'amundi' | 'natixis'
   | 'corum' | 'sofidy' | 'premiereBrique' | 'bienpreter' | 'bricks' | 'louve' | 'exchanges' | 'wallets' | 'finary' | 'property' | 'manual'
 
 /** A connector's own page on the Connections page. */
@@ -124,6 +125,7 @@ export const CONNECTOR_CATALOG: SyncConnectorEntry[] = [
   { id: 'bourse-direct', syncCategory: 'investing', labelKey: 'sync.bourseDirect.title', descKey: 'addAccount.desc.bourseDirect', icon: BourseDirectLogo, keywords: 'bourse direct pea cto', addAccount: { key: 'bourseDirect' } },
   { id: 'degiro', syncCategory: 'investing', labelKey: 'sync.degiro.title', descKey: 'addAccount.desc.degiro', icon: DegiroLogo, keywords: 'degiro courtier', addAccount: { key: 'degiro' } },
   { id: 'ibkr', syncCategory: 'investing', labelKey: 'sync.ibkr.title', descKey: 'addAccount.desc.ibkr', icon: IbkrLogo, keywords: 'ibkr interactive brokers flex', addAccount: { key: 'ibkr' } },
+  { id: 'trading212', syncCategory: 'investing', labelKey: 'sync.trading212.title', descKey: 'addAccount.desc.trading212', icon: Trading212Logo, keywords: 'trading 212 trading212 t212 courtier isa', addAccount: { key: 'trading212' } },
   { id: 'amundi', syncCategory: 'investing', labelKey: 'sync.amundi.title', descKey: 'addAccount.desc.amundi', icon: AmundiLogo, keywords: 'amundi epargne salariale pee per', addAccount: { key: 'amundi' } },
   { id: 'cmes', syncCategory: 'investing', labelKey: 'sync.cmes.title', icon: CmesLogo, keywords: 'cmes credit mutuel cic epargne salariale' },
   { id: 'natixis', syncCategory: 'investing', labelKey: 'sync.natixis.title', descKey: 'addAccount.desc.natixis', icon: NatixisLogo, keywords: 'natixis interepargne pee per', addAccount: { key: 'natixis' } },

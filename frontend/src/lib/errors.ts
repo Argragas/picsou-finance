@@ -258,6 +258,20 @@ export function formatYomoniError(
   return formatApiError(err, t, fallbackKey)
 }
 
+const TRADING212_ERROR_KEYS: Record<string, string> = {
+  SESSION_EXPIRED: 'sync.trading212.errors.keyRefused',
+  PERMISSION_MISSING: 'sync.trading212.errors.permissionMissing',
+  UNSUPPORTED_CURRENCY: 'sync.trading212.errors.unsupportedCurrency',
+  PORTFOLIO_INCOMPLETE: 'sync.trading212.errors.portfolioIncomplete',
+  RATE_LIMITED: 'sync.trading212.errors.rateLimited',
+}
+
+/** Shared by Trading212Panel and SyncAllModal: the server's details are in English. */
+export function formatTrading212Error(err: unknown, t: TFunc, fallbackKey: string): string {
+  if (getErrorStatus(err) === 429) return t('sync.trading212.errors.rateLimited')
+  return t(TRADING212_ERROR_KEYS[getErrorCode(err) ?? ''] ?? fallbackKey)
+}
+
 export function formatApiError(err: unknown, t: TFunc, fallbackKey = 'common.error'): string {
   const status = (err as { response?: { status?: number } })?.response?.status
   const code = (err as { code?: string })?.code

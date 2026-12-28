@@ -24,6 +24,7 @@ use crate::ledger::model::{
     Account, AccountType, CORUM_LIFE_EXTERNAL_ID_PREFIX, YOMONI_LIFE_EXTERNAL_ID_PREFIX,
 };
 use crate::ledger::providers;
+use crate::sync::trading212;
 
 #[serde_with::skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -80,7 +81,7 @@ async fn scpi_links(db: impl DbExec<'_>, member_id: i64) -> sqlx::Result<ScpiLin
 }
 
 /// The external-id prefixes of the syncs that own one connection per member.
-const SINGLETON_PREFIXES: [(&str, ConnectionKind); 19] = [
+const SINGLETON_PREFIXES: [(&str, ConnectionKind); 20] = [
     ("amundi_", ConnectionKind::Amundi),
     ("cmes_", ConnectionKind::Cmes),
     ("cic_", ConnectionKind::Cic),
@@ -93,6 +94,7 @@ const SINGLETON_PREFIXES: [(&str, ConnectionKind); 19] = [
     ("ibkr_", ConnectionKind::Ibkr),
     ("sfin_", ConnectionKind::Simplefin),
     (YOMONI_LIFE_EXTERNAL_ID_PREFIX, ConnectionKind::Yomoni),
+    (trading212::EXTERNAL_ID_PREFIX, ConnectionKind::Trading212),
     ("wise_jar_", ConnectionKind::Wise),
     ("lbp_", ConnectionKind::Lbp),
     ("bnp_", ConnectionKind::Bnp),
@@ -246,6 +248,7 @@ async fn label(
         K::Ibkr => "Interactive Brokers".to_owned(),
         K::Simplefin => "SimpleFIN".to_owned(),
         K::Yomoni => "Yomoni".to_owned(),
+        K::Trading212 => trading212::PROVIDER.to_owned(),
         K::Wise => "Wise Jars".to_owned(),
         K::EnableBanking => {
             let name: Option<Option<String>> =
@@ -350,6 +353,7 @@ pub async fn delete_account_with_impact(
         Some(ConnectionKind::Ibkr) => Some(LockedConnection::Ibkr),
         Some(ConnectionKind::Louve) => Some(LockedConnection::Louve),
         Some(ConnectionKind::PremiereBrique) => Some(LockedConnection::PremiereBrique),
+        Some(ConnectionKind::Trading212) => Some(LockedConnection::Trading212),
         Some(ConnectionKind::Yomoni) => Some(LockedConnection::Yomoni),
         _ => None,
     };

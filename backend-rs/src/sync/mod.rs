@@ -8,6 +8,7 @@ pub mod ibkr;
 pub mod louve;
 pub mod member_sync;
 pub mod simplefin;
+pub mod trading212;
 pub mod wallets;
 pub mod wise;
 pub mod yomoni;
@@ -26,6 +27,7 @@ pub fn register(routes: &mut Routes) {
     simplefin::register(routes);
     wise::register(routes);
     yomoni::register(routes);
+    trading212::register(routes);
     louve::register(routes);
     finary::register(routes);
 }
@@ -44,6 +46,7 @@ pub struct SyncHooks {
     pub louve: louve::Hooks,
     pub wise: wise::Hooks,
     pub yomoni: yomoni::Hooks,
+    pub trading212: trading212::Hooks,
 }
 
 impl SyncHooks {
@@ -59,6 +62,7 @@ impl SyncHooks {
             louve: louve::Hooks::new(db),
             wise: wise::Hooks::new(),
             yomoni: yomoni::Hooks::new(),
+            trading212: trading212::Hooks::new(),
         }
     }
 

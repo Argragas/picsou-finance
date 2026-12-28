@@ -1690,6 +1690,33 @@ handlers.set(key('DELETE', '/yomoni/connection'), () => {
   return null
 })
 
+const demoTrading212 = {
+  connected: false,
+  status: null as string | null,
+  lastSyncedAt: null as string | null,
+  historyStatus: null as string | null,
+  historyRunning: false,
+}
+handlers.set(key('GET', '/trading212/status'), () => ({ ...demoTrading212 }))
+handlers.set(key('POST', '/trading212/connect'), () => {
+  demoTrading212.connected = true
+  demoTrading212.status = 'CONNECTED'
+  demoTrading212.lastSyncedAt = new Date().toISOString()
+  demoTrading212.historyStatus = 'COMPLETE'
+  return null
+})
+handlers.set(key('POST', '/trading212/sync'), () => {
+  demoTrading212.lastSyncedAt = new Date().toISOString()
+  return null
+})
+handlers.set(key('DELETE', '/trading212/connection'), () => {
+  demoTrading212.connected = false
+  demoTrading212.status = null
+  demoTrading212.lastSyncedAt = null
+  demoTrading212.historyStatus = null
+  return null
+})
+
 // Amundi Épargne Salariale — same demo convention: reads report a disconnected
 // session, mutations fake-succeed with the real response shapes.
 const demoAmundiStatus = {

@@ -443,7 +443,7 @@ Paribas, La Banque Postale, Crédit Mutuel, CIC and Natixis keep a login attempt
 and drop that attempt instead.
 
 A sync locks its connection's row, then writes the accounts. Some lock the family member before
-both: Yomoni, Louve, Interactive Brokers, and the connectors built with
+both: Yomoni, Louve, Interactive Brokers, Trading 212, and the connectors built with
 `SyncTemplate::new(.., true)`. An account deletion takes the same locks in the same order
 (`ConnectionRemoval::lock_connection`, `ledger/locks.rs`), otherwise PostgreSQL ends one of the
 two as a deadlock.

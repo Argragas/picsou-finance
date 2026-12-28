@@ -17,6 +17,7 @@ import {
   ibkrApi,
   simplefinApi,
   wiseApi,
+  trading212Api,
   yomoniApi,
   louveApi,
 } from './api'
@@ -648,6 +649,53 @@ export function useDisconnectYomoni() {
   return useInvalidatingMutation({
     mutationFn: yomoniApi.disconnect,
     invalidates: [syncKeys.yomoni(), ['accounts']],
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Trading 212
+// ---------------------------------------------------------------------------
+
+export function useTrading212Status() {
+  const query = useQuery({
+    queryKey: syncKeys.trading212(),
+    queryFn: trading212Api.getStatus,
+    staleTime: QUERY_STALE_TIMES.sync,
+    // The history is imported after the answer, at the pace Trading 212 allows.
+    refetchInterval: (query) => (query.state.data?.historyRunning ? 5_000 : false),
+  })
+  useRefreshOnSyncCompletion(
+    'trading212',
+    query.data !== undefined,
+    query.data?.historyRunning ? 'RUNNING' : 'SUCCESS',
+    query.data?.lastSyncedAt,
+    ACCOUNT_VIEWS,
+  )
+  return query
+}
+
+export function useConnectTrading212() {
+  return useInvalidatingMutation({
+    mutationFn: ({ apiKey, apiSecret }: { apiKey: string; apiSecret: string }) =>
+      trading212Api.connect(apiKey, apiSecret),
+    invalidates: [syncKeys.trading212(), ...ACCOUNT_VIEWS],
+    awaitRefresh: true,
+  })
+}
+
+export function useSyncTrading212() {
+  return useInvalidatingMutation({
+    mutationFn: trading212Api.sync,
+    // A failed sync stores ERROR or REAUTH_REQUIRED on the connection: refresh either way.
+    when: 'settled',
+    invalidates: [syncKeys.trading212(), ...ACCOUNT_VIEWS],
+  })
+}
+
+export function useDisconnectTrading212() {
+  return useInvalidatingMutation({
+    mutationFn: trading212Api.disconnect,
+    invalidates: [syncKeys.trading212(), ['accounts']],
   })
 }
 

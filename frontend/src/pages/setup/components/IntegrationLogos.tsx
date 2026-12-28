@@ -269,6 +269,15 @@ export function BienpreterLogo({ className }: LogoProps) {
   )
 }
 
+/** Trading 212 — the mark of its app icon, from public/providers/trading212.svg. */
+export function Trading212Logo({ className }: LogoProps) {
+  return (
+    <svg viewBox="76 68 360 360" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M218 113h76q11 0 16 11l107 241q5 18-13 18h-65q-11 0-16-11L256 223l-67 149q-5 11-16 11h-65q-18 0-13-18l107-241q5-11 16-11Z" />
+    </svg>
+  )
+}
+
 /** Bricks — the four tiles from public/providers/bricks.svg. */
 export function BricksLogo({ className }: LogoProps) {
   return (

@@ -15,6 +15,7 @@ pub enum LockedConnection {
     Ibkr,
     Louve,
     PremiereBrique,
+    Trading212,
     Yomoni,
 }
 
