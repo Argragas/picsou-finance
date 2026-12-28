@@ -1,22 +1,26 @@
 //! Connect, sync, status and removal, and the history import that follows each sync.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
+use rust_decimal::Decimal;
 use serde::Serialize;
 
 use super::client::{self, Keys};
 use super::mapping::Accounts;
 use super::{EXTERNAL_ID_PREFIX, PROVIDER, SESSION_EXPIRED, SOURCE, mapping};
 use crate::AppState;
-use crate::connectors::snapshot::{self, SnapshotAccount, Target};
+use crate::connectors::past_days;
+use crate::connectors::snapshot::{self, SnapshotAccount, SnapshotTransaction, Target};
 use crate::db::{self, AsDbHandle, DbExec, DbFromRow, DbHandle};
 use crate::error::{AppError, AppResult};
+use crate::ledger::cash_history::{self, CashByDay};
 use crate::ledger::model::Account;
 use crate::ledger::sidecar::{SourceSyncResult, SyncStatus};
-use crate::ledger::{accounts, members, transactions, transfers};
+use crate::ledger::{accounts, members, reconstruct, transactions, transfers};
+use crate::sync::trade_prices::{self, FirstTrades};
 
 const STATUS_ERROR: &str = "ERROR";
 const STATUS_REAUTH_REQUIRED: &str = "REAUTH_REQUIRED";
@@ -416,6 +420,7 @@ async fn import_history(
     if accounts.card.is_none() {
         operations.append(&mut movements);
     }
+    let moves = cash_moves(operations.iter().chain(&movements));
     let count = operations.len() + movements.len();
     let mut changed = false;
     let mut tx = state.db.begin().await?;
@@ -433,6 +438,13 @@ async fn import_history(
             changed |= write(state, &mut tx.as_handle(), member_id, account).await?;
         }
     }
+    // A part the key may not read leaves operations out, and a split the units bought: no past day
+    // can be worked out.
+    let past = if history.is_whole() && !mapping::has_split(&history) {
+        draw_card(state, &mut tx.as_handle(), member_id, &accounts, &moves).await?
+    } else {
+        None
+    };
     mark_history(&mut tx, member_id, revision, outcome, state).await?;
     tx.commit().await?;
     tracing::info!("Trading 212 history of member {member_id}: {count} operation(s), {outcome}");
@@ -447,7 +459,102 @@ async fn import_history(
         )
         .await;
     }
+    if let Some((securities, cash)) = past {
+        draw_securities(state, member_id, securities, cash).await;
+    }
     Ok(())
+}
+
+/// Every operation moves cash. The securities bought say how far off the balance they may be.
+struct CashMoves {
+    by_day: Vec<(NaiveDate, Decimal)>,
+    tolerance: Decimal,
+}
+
+/// The API does not say whether an order's amount counts its taxes (`mapping::unit_price`), which
+/// stay under 1% of it.
+fn cash_moves<'a>(operations: impl Iterator<Item = &'a SnapshotTransaction>) -> CashMoves {
+    let (mut by_day, mut traded) = (Vec::new(), Decimal::ZERO);
+    for operation in operations {
+        by_day.push((operation.date, operation.amount.0));
+        if operation.quantity.is_some() {
+            traded += operation.amount.0.abs();
+        }
+    }
+    CashMoves {
+        by_day,
+        tolerance: (traded / Decimal::ONE_HUNDRED).max(Decimal::ONE),
+    }
+}
+
+/// Writes the past days of the card's account, and returns the cash the past days of the securities
+/// account count, None when the operations do not lead to the cash of today.
+///
+/// The API never says how the cash was shared between the two. Before the securities account was
+/// known, all of it is on the card when there is one. From then on, its syncs count the free cash,
+/// each kept with its day, and the card has the rest.
+async fn draw_card(
+    state: &AppState,
+    conn: &mut DbHandle<'_>,
+    member_id: i64,
+    accounts: &Accounts,
+    moves: &CashMoves,
+) -> AppResult<Option<(i64, CashByDay)>> {
+    let Some(securities) = stored(&mut *conn, member_id, &accounts.securities.id).await? else {
+        return Ok(None);
+    };
+    let free = accounts.securities.cash.map_or(Decimal::ZERO, |c| c.0);
+    let on_card = accounts.card.as_ref().map(|card| card.balance.0);
+    let total = free + on_card.unwrap_or_default();
+    let today = state.clock.today();
+    let by_day = moves.by_day.iter().copied();
+    let closing = past_days::closing(by_day, total, moves.tolerance, today);
+    let Some(card) = &accounts.card else {
+        return Ok(closing.map(|cash| (securities.id, cash)));
+    };
+    let since = past_days::created_on(securities.created_at, state.clock.zone());
+    let known = cash_history::of_account(&mut *conn, securities.id).await?;
+    let mut with_securities = CashByDay::from([(since, free)]);
+    with_securities.extend(known.range(since..));
+    with_securities.insert(today, free);
+    let of_card = closing.as_ref().map(|all| {
+        let mut cash = all.clone();
+        let days: Vec<NaiveDate> = all.range(since..).map(|(day, _)| *day).collect();
+        for day in days.iter().chain(with_securities.keys()) {
+            let left = cash_history::on(all, *day) - cash_history::on(&with_securities, *day);
+            cash.insert(*day, left.max(Decimal::ZERO));
+        }
+        cash
+    });
+    if let Some(card) = stored(&mut *conn, member_id, &card.id).await? {
+        past_days::write(state, conn, &card, of_card.as_ref()).await?;
+    }
+    Ok(closing.and_then(|all| {
+        let first = *all.keys().next()?;
+        with_securities
+            .entry(first.min(since))
+            .or_insert(Decimal::ZERO);
+        Some((securities.id, with_securities))
+    }))
+}
+
+/// The past days of the securities account, replayed from its trades at the prices of then. Never
+/// fatal: the import is stored.
+async fn draw_securities(state: &AppState, member_id: i64, account_id: i64, cash: CashByDay) {
+    trade_prices::backfill(
+        state,
+        PROVIDER,
+        member_id,
+        &[account_id],
+        FirstTrades::default(),
+    )
+    .await;
+    let read = HashMap::from([(account_id, Some(cash))]);
+    match reconstruct::reconstruct_accounts_with_cash(state, member_id, &[account_id], &read).await
+    {
+        Ok(days) => tracing::info!("Trading 212: {days} past day(s) drawn (account={account_id})"),
+        Err(e) => tracing::warn!("Trading 212 past days not drawn (account={account_id}): {e}"),
+    }
 }
 
 fn superseded() -> AppError {

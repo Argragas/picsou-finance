@@ -10,6 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use sha2::{Digest, Sha256};
 
@@ -93,6 +94,27 @@ pub(super) fn transactions(
         }
     }
     rows
+}
+
+/// What each operation adds to the capital lent, None when a repayment cannot be split: how much
+/// of it was capital is then unknown.
+pub(super) fn capital_moves(
+    operations: &[Operation],
+    contracts: &[Contract],
+) -> Option<Vec<(NaiveDate, Decimal)>> {
+    operations
+        .iter()
+        .filter(|operation| kind(operation) == Some("LOAN"))
+        .map(|operation| {
+            let back = if operation.label.starts_with("Remboursement") {
+                let [(_, capital), ..] = parts(operation, contracts)?;
+                capital
+            } else {
+                operation.amount_eur
+            };
+            Some((operation.date, -back))
+        })
+        .collect()
 }
 
 type Parts = [((&'static str, &'static str, &'static str), Decimal); 3];
@@ -217,6 +239,23 @@ mod tests {
         );
         repayment.amount_eur = d("120.00");
         assert_eq!(rows(&repayment, &[]), expected(&[("", "120.00", "LOAN")]));
+    }
+
+    #[test]
+    fn a_repayment_that_cannot_be_split_leaves_the_capital_unknown() {
+        let lent = operation("Intention de prêt acceptée", &[1], "-500.00");
+        let deposit = operation("Dépôt de fonds", &[], "500.00");
+        let mut repayment = operation("Remboursement mensuel", &[1], "110.00");
+        repayment.capital_eur = Some(d("100.00"));
+        repayment.interest_eur = Some(d("10.00"));
+        let mut operations = vec![repayment, lent, deposit];
+        let day = operations[0].date;
+        assert_eq!(
+            capital_moves(&operations, &[]),
+            Some(vec![(day, d("-100")), (day, d("500"))])
+        );
+        operations[0].amount_eur = d("120.00");
+        assert_eq!(capital_moves(&operations, &[]), None);
     }
 
     #[test]

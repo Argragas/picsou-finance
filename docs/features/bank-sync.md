@@ -809,6 +809,9 @@ proves it:
 - **IBKR**: excluded from the shared sweep; its guarded trade-history importer
   (`fetched_through`, holdings revision) is the only writer of its history, with the cash it
   reports day by day.
+- **Bienprêter** and **Trading 212**: not in these lists. Their own import draws the days before
+  the account was created, from operations checked against the balance (`connectors::past_days`),
+  and Trading 212 replays its securities with the shared reconstruction.
 - **Pushed accounts** (`ext_` prefix): never. Their past is what
   their source states ([snapshot-contract.md](snapshot-contract.md)).
 

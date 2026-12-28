@@ -3,7 +3,7 @@
 
 use crate::db::AsDbHandle;
 use crate::db::DbHandle;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc, Weekday};
@@ -29,6 +29,7 @@ use crate::ledger::sidecar::{SourceSyncResult, SyncStatus};
 use crate::ledger::sync_values::{java_is_blank, java_trim};
 use crate::ledger::valuation::{self, SnapshotContext};
 use crate::ledger::{holdings, members, reconstruct, transactions};
+use crate::sync::trade_prices::{self, FirstTrades};
 
 /// account_holding.ticker is VARCHAR(30), name VARCHAR(100).
 const MAX_TICKER_LEN: usize = 30;
@@ -1191,82 +1192,14 @@ fn is_reportable_trade(trade: &IbkrTrade) -> bool {
     }) && (trade.isin.is_some() || trade.symbol.is_some())
 }
 
-/// Daily prices of every instrument the covered accounts traded, each from its own first trade,
-/// sold lines included, so the reconstruction can value its days. The stored trades count too: a
-/// backfill that failed when they were imported is asked again, while a ticker whose prices are
-/// already complete is skipped by the backfill itself. Never fatal: the prices draw the history,
-/// they are not the import.
+/// Daily prices of every instrument the covered accounts traded, those of this import included.
 async fn backfill_trade_prices(state: &AppState, history: &TradeHistory, member_id: i64) {
-    let mut first: BTreeMap<String, NaiveDate> = BTreeMap::new();
+    let mut first = FirstTrades::default();
     for line in &history.lines {
-        note_first_trade(&mut first, &line.ticker, line.trade.trade_date);
+        first.note(&line.ticker, line.trade.trade_date);
     }
-    let mut conn = state.db.pool_handle();
-    for covered in &history.accounts {
-        match transactions::find_synced_by_account(&mut conn, covered.picsou_id, None).await {
-            Ok(rows) => {
-                for row in rows.iter().filter(|row| {
-                    matches!(
-                        row.tx_type,
-                        Some(TransactionType::Buy | TransactionType::Sell)
-                    )
-                }) {
-                    if let Some(ticker) = row.ticker.as_deref() {
-                        note_first_trade(&mut first, ticker, row.date);
-                    }
-                }
-            }
-            Err(e) => tracing::warn!("IBKR: stored trades not read for the price backfill: {e}"),
-        }
-    }
-    // A line that follows another instrument's price (#1034) needs that instrument's history from
-    // the line's first trade, or the replay drops every day before it.
-    match crate::accounts::price_alias::aliases_of(&mut conn, member_id).await {
-        Ok(aliases) => {
-            let followed: Vec<(String, NaiveDate)> = first
-                .iter()
-                .filter_map(|(ticker, day)| {
-                    aliases
-                        .get(&ticker.to_uppercase())
-                        .map(|target| (target.clone(), *day))
-                })
-                .collect();
-            for (target, day) in followed {
-                note_first_trade(&mut first, &target, day);
-            }
-        }
-        Err(e) => tracing::warn!("IBKR: price aliases not read for the price backfill: {e}"),
-    }
-    // One backfill per first day: from one earlier start, a ticker first traded later would
-    // never read as covered and would be fetched again on every sync.
-    let mut by_start: BTreeMap<NaiveDate, BTreeSet<String>> = BTreeMap::new();
-    for (ticker, day) in first {
-        by_start.entry(day).or_default().insert(ticker);
-    }
-    for (from, tickers) in by_start {
-        match state
-            .connectors
-            .seams
-            .price_backfill
-            .backfill(&tickers, from)
-            .await
-        {
-            Ok(saved) => tracing::info!(
-                "IBKR backfilled {saved} price(s) for {} instrument(s) from {from}",
-                tickers.len()
-            ),
-            Err(e) => tracing::warn!(
-                "IBKR price backfill failed; the reconstructed history will be shorter: {e}"
-            ),
-        }
-    }
-}
-
-fn note_first_trade(first: &mut BTreeMap<String, NaiveDate>, ticker: &str, day: NaiveDate) {
-    first
-        .entry(ticker.to_owned())
-        .and_modify(|first| *first = (*first).min(day))
-        .or_insert(day);
+    let accounts: Vec<i64> = history.accounts.iter().map(|a| a.picsou_id).collect();
+    trade_prices::backfill(state, "IBKR", member_id, &accounts, first).await;
 }
 
 /// Inserts the trades the account does not hold yet, keyed on IBKR's tradeID, and deletes the
