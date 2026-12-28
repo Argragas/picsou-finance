@@ -17,6 +17,7 @@ import { LbpPanel } from './LbpPanel'
 import { LouvePanel } from './LouvePanel'
 import { NatixisPanel } from './NatixisPanel'
 import { BienpreterPanel } from './BienpreterPanel'
+import { BricksPanel } from './BricksPanel'
 import { PremiereBriquePanel } from './PremiereBriquePanel'
 import { RevolutPanel } from './RevolutPanel'
 import { SgPanel } from './SgPanel'
@@ -48,6 +49,7 @@ export const CONNECTOR_PANELS = {
   natixis: NatixisPanel,
   'premiere-brique': PremiereBriquePanel,
   bienpreter: BienpreterPanel,
+  bricks: BricksPanel,
   revolut: RevolutPanel,
   sg: SgPanel,
   simplefin: SimplefinPanel,

@@ -10,6 +10,7 @@ import {
   cmesApi,
   natixisApi,
   bienpreterApi,
+  bricksApi,
   premiereBriqueApi,
   sgApi,
   corumApi,
@@ -326,6 +327,15 @@ export const sidecarProviders = {
     sync: () => bienpreterApi.sync(),
     clear: () => bienpreterApi.clearSession(),
   },
+  bricks: {
+    queryKey: syncKeys.bricks(),
+    refreshOnSuccess: ACCOUNT_VIEWS,
+    getStatus: () => bricksApi.getStatus(),
+    initiate: ({ login, password }: LoginCredentials) => bricksApi.initiateAuth(login, password),
+    complete: ({ processId, code }: SecondFactor) => bricksApi.completeAuth(processId, code ?? ''),
+    sync: () => bricksApi.sync(),
+    clear: () => bricksApi.clearSession(),
+  },
   sg: {
     queryKey: syncKeys.sg(),
     refreshOnSuccess: ACCOUNT_VIEWS,
@@ -361,6 +371,7 @@ export const panelFields = {
   corum: {},
   premiereBrique: {},
   bienpreter: { otp: [4, 10] },
+  bricks: { otp: [4, 10] },
   sg: { loginDigits: 8 },
 } satisfies Record<PanelProviderId, { otp?: [number, number]; loginDigits?: number }>
 

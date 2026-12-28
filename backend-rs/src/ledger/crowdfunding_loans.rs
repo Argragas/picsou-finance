@@ -119,6 +119,9 @@ pub async fn write(
     synced_at: DateTime<Utc>,
 ) -> sqlx::Result<()> {
     let mut written: Vec<i64> = Vec::with_capacity(loans.len());
+    // A royalty has no schedule: nothing paid yet is a whole read, not a missing one.
+    let without_schedule =
+        |loan: &LoanRecord| loan.instalments.is_empty() && loan.product != Product::Royalty;
     for loan in loans {
         let loan_id: i64 = db::query_scalar(
             "INSERT INTO crowdfunding_loan (account_id, provider, product, project_key, name, \
@@ -153,7 +156,7 @@ pub async fn write(
         .bind(loan.repaid)
         .bind(loan.late)
         .bind(synced_at)
-        .bind(loan.instalments.is_empty())
+        .bind(without_schedule(loan))
         .fetch_one(&mut *conn)
         .await?;
         written.push(loan_id);
@@ -161,7 +164,7 @@ pub async fn write(
         // without instalments: its stored schedule, paid history included, its late flag (unless
         // it is repaid) and its sync time stay, so the read side shows it stale; a repaid loan
         // never turns running again on such a read.
-        if loan.instalments.is_empty() {
+        if without_schedule(loan) {
             continue;
         }
         db::query("DELETE FROM crowdfunding_instalment WHERE loan_id = $1")
@@ -197,7 +200,7 @@ pub async fn write(
     // nothing scheduled is left to be late on. A read that lists no loan, or brings no schedule
     // row at all, is far more likely a short export than a portfolio gone: it leaves the loans it
     // did not list as they were.
-    if loans.iter().all(|loan| loan.instalments.is_empty()) {
+    if loans.iter().all(without_schedule) {
         return Ok(());
     }
     let stored: Vec<i64> =
@@ -218,6 +221,34 @@ pub async fn write(
             .execute(&mut *conn)
             .await?;
     }
+    Ok(())
+}
+
+/// Ends the account's loans, for a platform that says one is over and not what it gave back: what
+/// they paid stays, nothing more is due.
+pub async fn close(
+    conn: &mut DbHandle<'_>,
+    account_id: i64,
+    synced_at: DateTime<Utc>,
+) -> sqlx::Result<()> {
+    db::query(
+        "DELETE FROM crowdfunding_instalment WHERE paid = $1 \
+         AND loan_id IN (SELECT id FROM crowdfunding_loan WHERE account_id = $2)",
+    )
+    .bind(false)
+    .bind(account_id)
+    .execute(&mut *conn)
+    .await?;
+    db::query(
+        "UPDATE crowdfunding_loan SET repaid = $1, late = $2, last_synced_at = $3, \
+         updated_at = $3 WHERE account_id = $4",
+    )
+    .bind(true)
+    .bind(false)
+    .bind(synced_at)
+    .bind(account_id)
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 

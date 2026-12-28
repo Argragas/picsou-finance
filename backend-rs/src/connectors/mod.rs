@@ -19,6 +19,7 @@ pub mod fortuneo;
 pub mod lbp;
 pub mod linxea;
 pub mod natixis;
+pub mod past_days;
 pub mod premiere_brique;
 pub mod revolut;
 pub mod seams;

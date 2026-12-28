@@ -190,6 +190,7 @@ describe('providerLogoUrl', () => {
   it.each([
     ['BNP Paribas', '/providers/bnp-paribas.svg'],
     ['Bienprêter', '/providers/bienpreter.svg'],
+    ['Bricks', '/providers/bricks.svg'],
     ['Revolut', '/providers/revolut.svg'],
     ['American Express', '/providers/american-express.svg'],
     ['Wise Jars', '/providers/wise.svg'],

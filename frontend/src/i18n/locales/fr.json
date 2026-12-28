@@ -1742,6 +1742,7 @@
       "corum": "Suivez vos parts de SCPI et votre assurance-vie CORUM Life.",
       "sofidy": "Suivez vos parts de SCPI Sofidy et leur valeur de retrait.",
       "bienpreter": "Prêts aux entreprises Bienprêter : contrats, échéances et porte-monnaie",
+      "bricks": "Crowdfunding immobilier Bricks : contrats et porte-monnaie",
       "premiereBrique": "Crowdfunding immobilier La Première Brique : prêts, projets en collecte et porte-monnaie",
       "louve": "Suivez, en lecture seule, vos parts de SCPI achetées via Louve Invest et leur valeur de retrait.",
       "yomoni": "Assurance-vie Suravenir en gestion pilotée, avec le détail des supports",
@@ -2836,6 +2837,39 @@
         "formatChanged": "Le format du site Bienprêter a changé. Vos données existantes ont été conservées.",
         "invalidData": "Bienprêter a renvoyé des données incohérentes. Vos données existantes ont été conservées.",
         "serverError": "Impossible de joindre Bienprêter. Veuillez réessayer."
+      }
+    },
+    "bricks": {
+      "title": "Bricks",
+      "login": "Adresse e-mail",
+      "password": "Mot de passe",
+      "otpCode": "Code reçu par e-mail",
+      "otpPrompt": "Bricks vous a envoyé un code par e-mail. Saisissez-le ici.",
+      "connect": "Se connecter",
+      "connecting": "Connexion en cours…",
+      "validate": "Valider le code",
+      "validating": "Validation en cours…",
+      "sync": "Synchroniser",
+      "queued": "Synchronisation en attente…",
+      "syncing": "Synchronisation en cours…",
+      "syncSuccess": "Synchronisation Bricks terminée.",
+      "clearSession": "Déconnecter",
+      "noSession": "Aucune session active",
+      "sessionActive": "Session active",
+      "scope": "Synchronise vos contrats Bricks (un compte par contrat, avec son taux, ses intérêts et ses échéances), le solde et les opérations de votre porte-monnaie. Vous vous connectez à Bricks avec Google ? Créez d'abord un mot de passe sur bricks.co avec « Mot de passe oublié ? ». Picsou n'enregistre pas votre mot de passe. Aux horaires prévus, Picsou actualise ces données si la session est encore valide. Si elle expire, reconnectez-vous.",
+      "errors": {
+        "tooManyAttempts": "Trop de tentatives. Veuillez patienter.",
+        "invalidCredentials": "Adresse e-mail ou mot de passe Bricks incorrect.",
+        "captchaBlocked": "La vérification anti-robot de Bricks a bloqué l'accès. Réessayez plus tard.",
+        "invalidCode": "Code de vérification incorrect ou expiré. Réessayez.",
+        "mfaTypeUnsupported": "Votre compte Bricks utilise une application d'authentification. Picsou ne prend en charge que le code envoyé par e-mail.",
+        "authAttemptExpired": "La tentative de connexion a expiré. Recommencez.",
+        "sessionExpired": "La session Bricks a expiré. Veuillez vous reconnecter.",
+        "invalidSessionState": "La session Bricks enregistrée est inutilisable. Veuillez vous reconnecter.",
+        "portfolioIncomplete": "Bricks a renvoyé une liste de contrats incomplète. Vos données existantes ont été conservées.",
+        "formatChanged": "Le format du site Bricks a changé. Vos données existantes ont été conservées.",
+        "invalidData": "Bricks a renvoyé des données incohérentes. Vos données existantes ont été conservées.",
+        "serverError": "Impossible de joindre Bricks. Veuillez réessayer."
       }
     },
     "premiereBrique": {
@@ -4449,7 +4483,8 @@
     },
     "product": {
       "OPERATION": "Opération",
-      "RENTAL": "Locatif"
+      "RENTAL": "Locatif",
+      "ROYALTY": "Royalties"
     },
     "state": {
       "COLLECTING": "En collecte",

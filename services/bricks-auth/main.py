@@ -21,8 +21,9 @@ import asyncio
 import json
 import time
 import uuid
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote, urlsplit
+from datetime import date
 from decimal import Decimal
 
 from camoufox.async_api import AsyncCamoufox
@@ -42,6 +43,7 @@ from portfolio_parser import (
     PROPERTY_ID_MAX_LENGTH,
     PortfolioFormatError,
     contracts,
+    parse_operations,
     parse_snapshot,
 )
 
@@ -57,6 +59,7 @@ PROPERTIES_PATH = "/investor/portfolio/properties"
 PROPERTY_PATH = "/investor/portfolio/properties/{id}"
 METRICS_PATH = "/investor/portfolio/wealth/home-metrics"
 BALANCES_PATH = "/customers/balances"
+OPERATIONS_PATH = "/wallet-transactions"
 
 CHALLENGE_TITLES = ("just a moment", "un instant")
 # The hosts the page may reach: the app, its API, and Cloudflare's challenge.
@@ -74,6 +77,8 @@ RESOURCE_CLOSE_TIMEOUT_SECONDS = 5
 # The backend connector waits 150 s for `/portfolio`. Opening the page can take 60 s
 # (navigation and challenge) and closing it 15 s: the reads, one per contract, get 60.
 PORTFOLIO_READ_BUDGET_SECONDS = 60
+# What the history's read leaves of it to build the answer.
+HISTORY_MARGIN_SECONDS = 5
 # One headful Camoufox read a portfolio at about 980 MiB of anonymous memory (measured
 # 2026-12-02), others reached 1.8 GiB (#1254): a second browser would get the 2 GiB
 # container OOM-killed.
@@ -119,6 +124,46 @@ class SessionResponse(BaseModel):
     sessionState: str
 
 
+class PaymentPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    date: date
+    paid: bool
+    capitalEur: Decimal = Field(ge=0)
+    interestEur: Decimal | None = Field(ge=0)
+
+
+class WorthPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    date: date
+    valueEur: Decimal = Field(ge=0)
+
+
+class DetailsPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["BOND", "ROYALTY"]
+    investedOn: date
+    investedEur: Decimal = Field(gt=0)
+    repaidEur: Decimal = Field(ge=0)
+    ratePercent: Decimal | None
+    maturityOn: date | None
+    late: bool
+    payments: list[PaymentPayload]
+    worth: list[WorthPayload]
+
+
+class OperationPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    date: date
+    kind: str
+    about: str | None
+    amountEur: Decimal
+
+
 class ContractPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -126,6 +171,8 @@ class ContractPayload(BaseModel):
     name: str = Field(min_length=1, max_length=NAME_MAX_LENGTH)
     refunded: bool
     valueEur: Decimal = Field(ge=0)
+    # None when what the contract pays could not be read: its value still stands.
+    details: DetailsPayload | None
 
 
 class PortfolioPayload(BaseModel):
@@ -136,6 +183,8 @@ class PortfolioPayload(BaseModel):
     contractsTotalEur: Decimal = Field(ge=0)
     walletEur: Decimal = Field(ge=0)
     snapshotComplete: bool
+    # None when the wallet's history was not read whole or does not add up to its balance.
+    operations: list[OperationPayload] | None
     sessionState: str
 
 
@@ -594,17 +643,60 @@ async def complete(req: CompleteRequest) -> dict:
 
 
 async def _read_portfolio(page: Page) -> dict[str, Any]:
+    started = time.monotonic()
     if not await _signed_in(page):
         raise HTTPException(status_code=401, detail="SESSION_EXPIRED")
     properties = await _get(page, PROPERTIES_PATH)
-    ongoing, _ = contracts(properties)
+    ongoing, refunded = contracts(properties)
     details = {}
     for entry in ongoing:
         property_id = entry["propertyId"].strip()
         details[property_id] = await _get(page, PROPERTY_PATH.format(id=quote(property_id, safe="")))
     metrics = await _get(page, METRICS_PATH)
     balances = await _get(page, BALANCES_PATH)
-    return parse_snapshot(properties, details, metrics, balances)
+    rows: list[Any] | None = None
+
+    async def read_history() -> None:
+        nonlocal rows
+        rows = await _read_operations(page)
+        for entry in refunded:
+            property_id = entry["propertyId"].strip()
+            try:
+                details[property_id] = await _get(page, PROPERTY_PATH.format(id=quote(property_id, safe="")))
+            except HTTPException:
+                log.warning("Bricks refunded contract not read")
+
+    # The balances are read: the history takes what is left of the budget, and is left out past it.
+    # shortcut: every operation is read again each time, five a page (about 0.3 s each); stop at
+    # the last one stored if a wallet is ever too long for the budget.
+    left = PORTFOLIO_READ_BUDGET_SECONDS - HISTORY_MARGIN_SECONDS - (time.monotonic() - started)
+    try:
+        await asyncio.wait_for(read_history(), timeout=max(0, left))
+    except (HTTPException, PlaywrightError, asyncio.TimeoutError):
+        log.warning("Bricks history not read whole")
+    snapshot = parse_snapshot(properties, details, metrics, balances)
+    snapshot["operations"] = None if rows is None else parse_operations(rows, balances)
+    log.info(
+        "Bricks portfolio read (contracts=%d; without details=%d; with past prices=%d; operations=%s)",
+        len(snapshot["contracts"]),
+        sum(line["details"] is None for line in snapshot["contracts"]),
+        sum(bool(line["details"] and line["details"]["worth"]) for line in snapshot["contracts"]),
+        "left out" if snapshot["operations"] is None else len(snapshot["operations"]),
+    )
+    return snapshot
+
+
+async def _read_operations(page: Page) -> list[Any]:
+    rows: list[Any] = []
+    while True:
+        # The cursor is how many operations were read.
+        body = await _get(page, OPERATIONS_PATH + (f"?cursor={len(rows)}" if rows else ""))
+        data = body.get("data") if isinstance(body, dict) else None
+        if not isinstance(data, list):
+            raise HTTPException(status_code=502, detail="UPSTREAM_FORMAT_CHANGED")
+        if not data:
+            return rows
+        rows += data
 
 
 @app.post("/portfolio", response_model=PortfolioPayload)
