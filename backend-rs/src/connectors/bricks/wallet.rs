@@ -109,7 +109,7 @@ pub(super) async fn import(
 
 #[cfg(test)]
 mod tests {
-    use super::describe;
+    use super::{MAX_NAME_LENGTH, Operation, describe};
 
     #[test]
     fn a_kind_never_seen_takes_its_familys_meaning_or_none() {
@@ -130,5 +130,18 @@ mod tests {
         ] {
             assert_eq!(describe(kind), (label.to_owned(), hint), "{kind}");
         }
+    }
+
+    #[test]
+    fn a_long_project_name_is_compared_as_the_contract_keeps_it() {
+        let name = "é".repeat(150);
+        let bought: Operation = serde_json::from_value(serde_json::json!({
+            "id": "o-1", "date": "2030-01-15", "kind": "primary_purchase", "about": name,
+            "amountEur": "-10.00",
+        }))
+        .unwrap();
+        let kept: String = name.chars().take(MAX_NAME_LENGTH).collect();
+        assert!(bought.is_capital_of(&kept));
+        assert!(!bought.is_capital_of("é"));
     }
 }

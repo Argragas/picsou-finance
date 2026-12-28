@@ -502,14 +502,16 @@ class EndpointTest(unittest.TestCase):
         response = self.portfolio(AsyncMock(return_value={"currency": "EUR"}))
         self.assertEqual((response.status_code, response.json()), (502, {"detail": "INVALID_DATA"}))
 
-    def read(self, history, signed_in=AsyncMock(return_value=True)):
+    def read(self, history, signed_in=AsyncMock(return_value=True), refunded=()):
         """A whole read, one contract and its wallet, `history` answering its operations."""
         async def get(_page, path):
             if path.startswith(main.OPERATIONS_PATH):
                 return await history(path)
+            if path == main.PROPERTY_PATH.format(id="p-2"):
+                await asyncio.sleep(60)
             return {
                 main.PROPERTIES_PATH: {"ongoing": [{"propertyId": "p-1", "propertyName": "Projet A"}],
-                                       "refunded": [], "total": {"value": 10_000}},
+                                       "refunded": list(refunded), "total": {"value": 10_000}},
                 main.PROPERTY_PATH.format(id="p-1"): {"investedCurrentValue": 10_000},
                 main.METRICS_PATH: {"portfolioCurrentValue": 10_000},
                 main.BALANCES_PATH: {"totalBalance": 700},
@@ -559,6 +561,18 @@ class EndpointTest(unittest.TestCase):
             response = self.read(stalled, signed_in=slow)
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.json()["operations"])
+
+    def test_an_ended_contract_that_stalls_leaves_the_wallets_operations(self):
+        async def history(path):
+            row = {"id": "o-1", "kind": "topup_card", "value": 700, "status": "confirmed",
+                   "createdAt": "2030-01-01T00:00:00Z"}
+            return {"data": [] if "cursor=" in path else [row]}
+
+        with patch.object(main, "PORTFOLIO_READ_BUDGET_SECONDS", 0.6), \
+             patch.object(main, "HISTORY_MARGIN_SECONDS", 0.3):
+            response = self.read(history, refunded=[{"propertyId": "p-2", "propertyName": "Projet B"}])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()["operations"]), 1)
 
 
 if __name__ == "__main__":
