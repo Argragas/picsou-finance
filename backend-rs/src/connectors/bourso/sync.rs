@@ -2,13 +2,13 @@
 //! expired session log in again, the strict validation of a snapshot (all or nothing) and its
 //! write over the member's accounts.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use crate::db::DbHandle;
 use async_trait::async_trait;
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use regex::Regex;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -117,6 +117,9 @@ struct AccountData {
     transactions: Option<Vec<SidecarTransaction>>,
     /// Line-valued accounts only: the rows the sidecar reconciled, euro-fund rows included.
     valuation_line_count: Option<i32>,
+    /// The bank has no operation older than those given.
+    #[serde(default)]
+    older_history_read: bool,
 }
 
 /// The sidecar's /accounts answer. A sidecar older than #632 sends the bare account list.
@@ -186,6 +189,7 @@ pub struct PreparedAccount {
     positions: Vec<PreparedPosition>,
     iban: Option<String>,
     transactions: Vec<SidecarTransaction>,
+    older_history_read: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -217,7 +221,9 @@ impl SyncStrategy for Strategy {
 
     async fn fetch(&self, state: &AppState, job: &SyncJob) -> JobResult<Snapshot> {
         let fetched = match job
-            .read_snapshot(state, || fetch_accounts(state, &job.plain_state))
+            .read_snapshot(state, || {
+                fetch_accounts(state, &job.plain_state, job.member_id)
+            })
             .await
         {
             Ok(fetched) => fetched,
@@ -312,15 +318,58 @@ async fn sidecar_initiate(
         .await
 }
 
-async fn fetch_accounts(state: &AppState, session_state: &str) -> Result<Fetched, SyncError> {
+/// The `app_setting` key, before the account's id, that says the bank gave all it had.
+const OLDER_READ: &str = "bourso.older-read:";
+
+/// The first day known of each stored account the bank may have older operations of. Left out: an
+/// account not stored yet, since it may take over a row another source already filled, and one
+/// whose older operations were entered by hand, since the bank's would leave a hole behind them.
+async fn older_asks(
+    state: &AppState,
+    member_id: i64,
+) -> sqlx::Result<HashMap<String, Option<NaiveDate>>> {
+    let rows: Vec<(String, Option<NaiveDate>)> = crate::db::query_as(
+        "SELECT a.external_account_id, MIN(t.date) FROM account a \
+         LEFT JOIN transaction t ON t.account_id = a.id AND t.is_manual = false \
+         WHERE a.member_id = $1 AND a.deleted_at IS NULL \
+           AND substr(a.external_account_id, 1, length($2)) = $2 \
+           AND NOT EXISTS (SELECT 1 FROM app_setting s WHERE s.setting_key = $3 || CAST(a.id AS TEXT)) \
+           AND NOT EXISTS (SELECT 1 FROM transaction m \
+             WHERE m.account_id = a.id AND m.is_manual = true AND NOT EXISTS \
+               (SELECT 1 FROM transaction b WHERE b.account_id = a.id AND b.is_manual = false \
+                AND b.date <= m.date)) \
+         GROUP BY a.external_account_id",
+    )
+    .bind(member_id)
+    .bind(EXTERNAL_ID_PREFIX)
+    .bind(OLDER_READ)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
+async fn fetch_accounts(
+    state: &AppState,
+    session_state: &str,
+    member_id: i64,
+) -> Result<Fetched, SyncError> {
     let client = client(state);
     let message = "Could not fetch BoursoBank accounts";
+    let mut body = json!({ "sessionState": session_state });
+    // The Python sidecar refuses a field it does not know.
+    if client.is_native() {
+        match older_asks(state, member_id).await {
+            Ok(asks) => {
+                let today = state.clock.today();
+                let days = asks.into_iter().map(|(id, day)| (id, day.unwrap_or(today)));
+                body["olderHistory"] = json!(days.collect::<HashMap<_, _>>());
+            }
+            // The recent operations matter more than the older ones: they are read either way.
+            Err(e) => tracing::warn!("BoursoBank: the older operations are not asked: {e}"),
+        }
+    }
     let response = client
-        .post_raw(
-            "/accounts",
-            &json!({ "sessionState": session_state }),
-            ACCOUNTS_TIMEOUT,
-        )
+        .post_raw("/accounts", &body, ACCOUNTS_TIMEOUT)
         .await
         .map_err(|e| client.map_call_error(message, e))?;
     if !response.is_success() {
@@ -618,7 +667,7 @@ async fn reauthenticate_and_fetch(state: &AppState, job: &SyncJob) -> JobResult<
             )
         })?;
     template().save_renewal(state, job, &new_state).await?;
-    Ok(fetch_accounts(state, &new_state).await?)
+    Ok(fetch_accounts(state, &new_state, job.member_id).await?)
 }
 
 async fn clear_stored_credentials(state: &AppState, job: &SyncJob) -> Result<(), JobError> {
@@ -720,6 +769,7 @@ async fn prepare_accounts(state: &AppState, fetched: Fetched) -> Result<Snapshot
             positions,
             iban: account.iban,
             transactions: account.transactions.unwrap_or_default(),
+            older_history_read: account.older_history_read,
         });
     }
     Ok(Snapshot {
@@ -1078,6 +1128,15 @@ async fn upsert_account(
         now,
     )
     .await?;
+    if data.older_history_read {
+        crate::db::query(
+            "INSERT INTO app_setting (setting_key, value) VALUES ($1, 'true') \
+             ON CONFLICT (setting_key) DO NOTHING",
+        )
+        .bind(format!("{OLDER_READ}{}", account.id))
+        .execute(&mut *conn)
+        .await?;
+    }
     let drafts: Vec<HoldingDraft> = data
         .positions
         .iter()

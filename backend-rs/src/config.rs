@@ -684,6 +684,11 @@ pub const SYNC_URLS: &[(&str, &str, &str)] = &[
 
 /// Upstream bank URLs for native in-process sidecars; overridable so tests point them at wiremock.
 pub const NATIVE_SIDECAR_URLS: &[(&str, &str, &str)] = &[
+    (
+        "bourso",
+        "BOURSO_BASE_URL",
+        crate::native_sidecars::bourso::DEFAULT_BASE_URL,
+    ),
     ("degiro", "DEGIRO_BASE_URL", "https://trader.degiro.nl"),
     ("cmes", "CMES_BASE_URL", "https://www.creditmutuel-ere.fr"),
     ("cic-ere", "CIC_ERE_BASE_URL", "https://www.cic-ere.fr"),

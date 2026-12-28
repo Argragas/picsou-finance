@@ -231,7 +231,7 @@ impl NativeSidecars {
             "bourso-auth",
             Arc::new(bourso::NativeBourso::with_config(bourso::BoursoConfig {
                 zone: config.timezone,
-                ..bourso::BoursoConfig::default()
+                ..bourso::BoursoConfig::with_base_url(config.native_sidecar_url("bourso"))
             })),
         );
         registry
