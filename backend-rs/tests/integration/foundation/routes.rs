@@ -79,6 +79,12 @@ const FRAMEWORK_ROUTES: &[(&str, &str)] = &[
     ("PUT", "/api/accounts/{}/loans/{}"),
     ("DELETE", "/api/accounts/{}/loans/{}"),
     ("PUT", "/api/accounts/{}/loans/{}/instalments/{}"),
+    // The Bienprêter connector, written after the Java backend.
+    ("POST", "/api/bienpreter/auth/initiate"),
+    ("POST", "/api/bienpreter/auth/complete"),
+    ("POST", "/api/bienpreter/sync"),
+    ("GET", "/api/bienpreter/status"),
+    ("DELETE", "/api/bienpreter/session"),
     // The Société Générale connector (#1141), written after the Java backend.
     ("POST", "/api/sg/auth/initiate"),
     ("POST", "/api/sg/auth/complete"),

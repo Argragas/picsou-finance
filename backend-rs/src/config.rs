@@ -688,6 +688,11 @@ pub const NATIVE_SIDECAR_URLS: &[(&str, &str, &str)] = &[
     ("cmes", "CMES_BASE_URL", "https://www.creditmutuel-ere.fr"),
     ("cic-ere", "CIC_ERE_BASE_URL", "https://www.cic-ere.fr"),
     ("sofidy", "SOFIDY_BASE_URL", "https://moncompte.sofidy.com"),
+    (
+        "bienpreter",
+        "BIENPRETER_BASE_URL",
+        "https://www.bienpreter.com",
+    ),
     ("cic", "CIC_BASE_URL", "https://www.cic.fr"),
     (
         "credit-mutuel",
@@ -708,7 +713,10 @@ pub const NATIVE_SIDECAR_SERVICES: &[&str] = &[
 
 /// Sidecars that exist only in-process (no container, no row in sidecars.tsv), with the URL
 /// variable that may still point them elsewhere (tests point it at a wiremock sidecar).
-pub const NATIVE_ONLY_SIDECAR_SERVICES: &[(&str, &str)] = &[("linxea-auth", "LINXEA_AUTH_URL")];
+pub const NATIVE_ONLY_SIDECAR_SERVICES: &[(&str, &str)] = &[
+    ("bienpreter-auth", "BIENPRETER_AUTH_URL"),
+    ("linxea-auth", "LINXEA_AUTH_URL"),
+];
 
 /// Sidecar compose service name, its URL variable, the production default and the dev default:
 /// the rows of sidecars.tsv, which the Helm chart check and the workflow tests read too.

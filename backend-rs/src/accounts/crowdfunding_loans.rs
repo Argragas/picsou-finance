@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::AppState;
 use crate::accounts::query::Params;
 use crate::auth::Auth;
-use crate::connectors::premiere_brique;
+use crate::connectors::{bienpreter, premiere_brique};
 use crate::error::{AppError, AppResult};
 use crate::http::json::Path;
 use crate::ledger::accounts;
@@ -193,6 +193,7 @@ fn line_ticker(provider: Provider, product: Product, project_key: &str) -> Optio
         Provider::PremiereBrique => {
             Some(premiere_brique::line_ticker(product.as_str(), project_key))
         }
+        Provider::Bienpreter => Some(bienpreter::line_ticker(project_key)),
         Provider::Manual => None,
     }
 }

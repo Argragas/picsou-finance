@@ -93,6 +93,8 @@ pub mod policies {
         CORUM_RELOGIN = "corumReloginBuckets": [5 / 15];
         LOUVE_AUTH = "louveAuthBuckets": [10 / 15];
         SOFIDY_AUTH = "sofidyAuthBuckets": [5 / 15];
+        BIENPRETER_AUTH = "bienpreterAuthBuckets": [5 / 15];
+        BIENPRETER_COMPLETE = "bienpreterCompleteBuckets": [10 / 15];
         PREMIERE_BRIQUE_AUTH = "premiereBriqueAuthBuckets": [3 / 15];
         PREMIERE_BRIQUE_WEBVIEW = "premiereBriqueWebviewBuckets": [10 / 15];
         GEOCODE = "geocodeBuckets": [60 / 1];
