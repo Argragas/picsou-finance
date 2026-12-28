@@ -470,7 +470,7 @@ tab list sets it itself (1rem, the smallest gutter: the move stops at a tab's ow
 | OTHER | OTHER |
 
 The types come from `features/accounts/asset-groups.ts`. Crowdfunding has a tab of its own rather
-than sitting under OTHER: a platform account such as La Première Brique carries dozens of loans, no
+than sitting under OTHER: a platform account such as La Première Brique or Bienprêter carries dozens of loans, no
 longer a marginal "other"; its accounts take the group's mark (`GROUP_ICON`) like any other.
 
 ### History fetching

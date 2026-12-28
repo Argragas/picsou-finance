@@ -48,7 +48,8 @@ the line when it is already there.
 
 These connections run inside the app, with nothing to add: Enable Banking, SimpleFIN, Wise, BoursoBank, CIC and
 Crédit Mutuel, Crédit Mutuel and CIC employee savings, Natixis Interépargne, DEGIRO, Interactive Brokers, Yomoni,
-Sofidy, Louve Invest, the crypto exchanges and the wallet addresses.
+Sofidy, Louve Invest, Bienprêter (not checked on a real account yet), the crypto exchanges and the wallet
+addresses.
 
 The others each run in a container of their own, off by default. Put the ones you need in `COMPOSE_PROFILES`,
 separated by commas:

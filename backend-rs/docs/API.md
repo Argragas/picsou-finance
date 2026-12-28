@@ -1862,7 +1862,7 @@ quantity`. The per-line figures therefore still add up to the holding's own cost
 - **Auth:** Required
 
 The loans of a crowdfunding account, running and finished, as its platform last reported them
-(La Première Brique only, for now). **Empty** for an account with none. Every figure is gross of
+(La Première Brique and Bienprêter). **Empty** for an account with none. Every figure is gross of
 tax and computed on read from the stored loan and its schedule.
 
 **`interestEur` is always the total**, in every response of these three routes, for a loan as for
@@ -2711,6 +2711,73 @@ same import with the stored session.
 - **Auth:** Required
 
 **Response `204`:** the session is forgotten in Picsou; LPB's own session is not signed out.
+
+---
+
+### 16e bis. Bienprêter — `/api/bienpreter`
+
+One session per member, kept as the site's cookies, encrypted. The reader runs inside the app; no
+password is stored. Not checked on a real account yet. An import writes one `CROWDFUNDING` account
+with a line per contract still owing capital, each contract's schedule, and the wallet as a
+`CHECKING` account with its operations. See
+[`docs/features/bienpreter.md`](../../docs/features/bienpreter.md).
+
+#### `POST /api/bienpreter/auth/initiate`
+
+- **Auth:** Required
+- **Rate limit:** Per IP — 5 / 15 min
+
+**Request body:**
+```json
+{ "email": "Bienprêter e-mail (required, 3 to 254 characters)", "password": "password (required, at most 200 characters)" }
+```
+
+**Response `200`:** `{ "processId": null, "mfaRequired": false, "mfaType": null }` once the session is
+stored and its first import queued, or a `processId` with `mfaRequired: true` and `mfaType: "CODE"`
+when the member turned the second factor on.
+
+**Errors:** 422 (blank or oversized field; also `INVALID_CREDENTIALS`, `MFA_TYPE_UNSUPPORTED`), 429, 502
+
+---
+
+#### `POST /api/bienpreter/auth/complete`
+
+- **Auth:** Required, the member who started the attempt
+- **Rate limit:** Per IP — 10 / 15 min
+
+**Request body:** `{ "processId": "…", "code": "4 to 10 digits" }`
+
+**Response `200` — `SessionStatusResponse`:** the new session, its first import queued.
+
+**Errors:** 410 (`AUTH_ATTEMPT_EXPIRED`), 422 (`INVALID_OTP`), 429, 502
+
+---
+
+#### `POST /api/bienpreter/sync`
+
+- **Auth:** Required
+- **Rate limit:** Per IP — the shared sync budget
+
+**Response `202` — `SessionStatusResponse`:** the import queued, with the stored session.
+
+---
+
+#### `GET /api/bienpreter/status`
+
+- **Auth:** Required
+
+**Response `200` — `SessionStatusResponse`:** `lastSyncError` is one of `INVALID_CREDENTIALS`,
+`INVALID_OTP`, `MFA_TYPE_UNSUPPORTED`, `AUTH_ATTEMPT_EXPIRED`, `SESSION_EXPIRED`, `RATE_LIMITED`,
+`INVALID_SESSION_STATE`, `PORTFOLIO_INCOMPLETE`, `UPSTREAM_FORMAT_CHANGED`, `UPSTREAM_UNAVAILABLE`,
+`INVALID_DATA`, `INTERNAL_ERROR`.
+
+---
+
+#### `DELETE /api/bienpreter/session`
+
+- **Auth:** Required
+
+**Response `204`:** the session is forgotten in Picsou; the imported accounts and history stay.
 
 ---
 

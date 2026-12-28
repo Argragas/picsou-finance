@@ -507,8 +507,8 @@ delay unknown when a browser hides response headers. A rate limit, unknown
 delay or unmarked error response cannot trigger the extra read.
 
 Amex, Amundi, Bourse Direct, BoursoBank, CIC, CMES, CORUM, Fortuneo and
-Sofidy opt in. BNP, Bricks, Natixis, Première Brique and Trade Republic can renew or
-open a session during a fetch. They keep a single attempt in the template.
+Sofidy opt in. Bienprêter, BNP, Bricks, Natixis, Première Brique and Trade Republic can renew
+or open a session during a fetch. They keep a single attempt in the template.
 La Banque Postale and Revolut have separate sync paths. Enable Banking keeps
 its own policy.
 
@@ -518,7 +518,7 @@ renewal never sends the credentials twice.
 
 #### Keeping a replacement session when an import fails
 
-BNP Paribas (including Hello bank!), Natixis and La Première Brique use
+Bienprêter, BNP Paribas (including Hello bank!), Natixis and La Première Brique use
 `SyncTemplate::read_rotating_snapshot`. A successful JSON response can
 contain a new `sessionState`. The template encrypts a nonblank string and
 commits it before decoding the portfolio. A rejected balance or a failed
@@ -527,7 +527,7 @@ replacement. The job still reports the import failure. HTTP failures, error
 envelopes and missing or unusable replacements leave the stored state alone.
 
 Natixis can also [return a renewed session when plan collection fails](../decisions/2026-12-14-natixis-renewal.md).
-American Express, BNP Paribas, Hello bank!, La Banque Postale and La Première Brique can report the same outcome
+American Express, Bienprêter, BNP Paribas, Hello bank!, La Banque Postale and La Première Brique can report the same outcome
 after a successful signed-in check, bank page or balance read. The response must contain
 exactly a validated replacement and a recognised `collectionError`. Natixis
 checks the employee and device. The cookie adapters can update only existing
