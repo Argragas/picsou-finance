@@ -12,6 +12,7 @@ use super::Bank;
 use super::per;
 use super::prepare::{PreparedAccount, PreparedSnapshot, PreparedTransaction};
 use crate::AppState;
+use crate::connectors::past_days;
 use crate::connectors::sidecar::JobResult;
 use crate::error::AppError;
 use crate::ledger::accounts::{self, NewAccount};
@@ -239,9 +240,41 @@ impl Write<'_> {
             valuation::upsert_snapshot(&mut *conn, &ctx, &account, data.balance, ctx.today).await?;
         }
         let rows = upsert_transactions(conn, &account, &data.transactions, self.synced_at).await?;
+        self.draw_past_days(conn, &account, data).await?;
         self.rows.insert(data.external_id.clone(), rows);
         self.saved.insert(data.external_id.clone(), account);
         Ok(())
+    }
+
+    /// The days before the account was connected, from the operations of this import only: they have
+    /// no gap up to today, which the stored ones may have. An import without any (the bank gave
+    /// none, or a savings plan whose operations could not be read) leaves the past as it is.
+    async fn draw_past_days(
+        &self,
+        conn: &mut DbHandle<'_>,
+        account: &Account,
+        data: &PreparedAccount,
+    ) -> JobResult<()> {
+        let cash = matches!(
+            data.account_type,
+            AccountType::Checking
+                | AccountType::Savings
+                | AccountType::LivretA
+                | AccountType::LivretJeune
+                | AccountType::Lep
+                | AccountType::Ldds
+                | AccountType::Pel
+        );
+        if !cash || data.transactions.is_empty() {
+            return Ok(());
+        }
+        let closing = past_days::walked_back(
+            data.transactions.iter().map(|tx| (tx.booked_on, tx.amount)),
+            data.balance,
+            data.account_type == AccountType::Checking,
+            self.state.clock.today(),
+        );
+        past_days::write(self.state, conn, account, closing.as_ref()).await
     }
 
     /// Creates or updates the debt of each loan the bank described, writing only the fields the

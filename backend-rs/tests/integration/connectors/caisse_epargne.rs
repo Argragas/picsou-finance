@@ -816,6 +816,108 @@ async fn an_expired_session_is_deactivated_and_a_transient_failure_keeps_it() {
     );
 }
 
+/// The points of an account, as "date balance", oldest first.
+async fn points_of(app: &TestApp, external_id: &str) -> Vec<String> {
+    let points: Vec<(NaiveDate, Decimal)> = picsou::db::query_as(
+        "SELECT s.date, s.balance FROM balance_snapshot s JOIN account a ON a.id = s.account_id \
+         WHERE a.external_account_id = $1 ORDER BY s.date",
+    )
+    .bind(external_id)
+    .fetch_all(&app.state.db)
+    .await
+    .unwrap();
+    points
+        .iter()
+        .map(|(date, balance)| format!("{date} {}", balance.normalize()))
+        .collect()
+}
+
+#[tokio::test]
+async fn the_days_before_the_connection_are_walked_back_from_the_balance() {
+    let sidecar = MockServer::start().await;
+    let (app, client, member_id) = app(&sidecar).await;
+    let salary = tx("t1", "2026-01-11", "100", "FAKE CREDIT", json!({}));
+    // Paid on the 10th, but the balance moved on the 13th.
+    let booked = json!({ "accountingDate": "2026-01-13" });
+    let rent = tx("t2", "2026-01-10", "-130", "FAKE DEBIT", booked.clone());
+    let interest = tx("t3", "2026-01-12", "5", "FAKE INTEREST", json!({}));
+    let opening = tx("t4", "2026-01-11", "1", "FAKE CREDIT", json!({}));
+    let too_much = tx("t6", "2026-01-12", "50", "FAKE CREDIT", json!({}));
+    let first = json!({ "accounts": [
+        account("1", "CURRENT_ACCOUNT", "-20", json!({ "transactions": [rent, salary] })),
+        account("2", "LIVRET_A", "105", json!({ "transactions": [interest] })),
+        // Below zero before its last credit: an operation is missing.
+        account("3", "LDDS", "20", json!({ "transactions": [too_much, opening] })),
+        // Its operations could not be read.
+        account("4", "PEL", "300", json!({})),
+        account("5", "CARD", "-50", json!({ "cardNature": "DEFERRED_DEBIT", "transactions":
+            [tx("c1", "2026-01-12", "-50", "FAKE CARD", json!({}))] })),
+    ] });
+    let current = sync_with(&sidecar, &app, &client, member_id, first).await;
+    assert_eq!(current["syncStatus"], "SUCCESS", "{current}");
+    assert_eq!(
+        points_of(&app, "ce_1").await,
+        [
+            "2026-01-11 110",
+            "2026-01-12 110",
+            "2026-01-13 -20",
+            "2026-01-14 -20",
+            "2026-01-15 -20"
+        ],
+        "an overdraft is a balance like another"
+    );
+    assert_eq!(
+        points_of(&app, "ce_2").await,
+        [
+            "2026-01-12 105",
+            "2026-01-13 105",
+            "2026-01-14 105",
+            "2026-01-15 105"
+        ]
+    );
+    assert_eq!(points_of(&app, "ce_3").await, ["2026-01-15 20"]);
+    assert_eq!(points_of(&app, "ce_4").await, ["2026-01-15 300"]);
+    assert_eq!(points_of(&app, "ce_5").await, ["2026-01-15 -50"]);
+
+    // The next day the bank adds a payment to a day before the connection, and the member has typed
+    // one of the days in between.
+    picsou::db::query(
+        "UPDATE balance_snapshot SET source = 'MANUAL', balance = 77 WHERE date = '2026-01-12' \
+         AND account_id = (SELECT id FROM account WHERE external_account_id = 'ce_1')",
+    )
+    .execute(&app.state.db)
+    .await
+    .unwrap();
+    app.clock.advance(Duration::from_secs(24 * 60 * 60));
+    let client = app.login_admin().await;
+    sidecar.reset().await;
+    let salary = tx("t1", "2026-01-11", "100", "FAKE CREDIT", json!({}));
+    let rent = tx("t2", "2026-01-10", "-130", "FAKE DEBIT", booked);
+    let late = tx("t5", "2026-01-14", "-10", "FAKE DEBIT", json!({}));
+    let second = json!({ "accounts": [
+        account("1", "CURRENT_ACCOUNT", "-30", json!({ "transactions": [late, rent, salary] })),
+        // Its operations could not be read this time: the days already drawn stay.
+        account("2", "LIVRET_A", "400", json!({})),
+    ] });
+    let current = sync_with(&sidecar, &app, &client, member_id, second).await;
+    assert_eq!(current["syncStatus"], "SUCCESS", "{current}");
+    assert_eq!(
+        points_of(&app, "ce_1").await,
+        [
+            "2026-01-11 110",
+            "2026-01-12 77",
+            "2026-01-13 -20",
+            "2026-01-14 -30",
+            "2026-01-15 -20",
+            "2026-01-16 -30"
+        ]
+    );
+    assert_eq!(
+        points_of(&app, "ce_2").await[..2],
+        ["2026-01-12 105", "2026-01-13 105"]
+    );
+}
+
 #[tokio::test]
 async fn a_sync_never_resurrects_an_account_the_user_deleted() {
     let sidecar = MockServer::start().await;

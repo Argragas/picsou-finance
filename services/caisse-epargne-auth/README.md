@@ -60,7 +60,7 @@ GET-only calls on `https://www.rs-ext-bad-ce.caisse-epargne.fr` with
 `Authorization: Bearer <token>` and `Accept: application/json`:
 
 - `GET /bapi/contract/v2/augmentedSynthesisViews?pfmCharacteristicsIndicator=true&productFamilyPFM=1,2,3,4,6,7,17,18,20,19`
-- per imported account with PFM transactions (current account, Livret A, LDDS, PEL, LEP, card), `GET /pfm/user/v1.1/transactions` with the query observed in the spike (`accountIds=<id>`, ...), then `pageToken=<meta.nextPageToken>` until the token is absent. Current account, Livret A, LDDS, PEL and LEP are ordered by `accountingDate` and paging stops at the first page that reaches a row booked more than 365 days ago (`HISTORY_DAYS`), but only once a strictly newest-first step has been read; older rows already stored are kept. Until then, or if a row is newer than one read before it, the account is paged to the end (the sort direction is not yet confirmed live). Hard cap: 60 pages per account, beyond that `UPSTREAM_FORMAT_CHANGED` with `cause=page-cap` (never a silent truncation). Cards are paged to the end, under the same cap. All reads share one 100 s `/accounts` deadline, which can trip first (`UPSTREAM_UNAVAILABLE`). A PER or a loan has no PFM transactions: no call, no IBAN.
+- per imported account with PFM transactions (current account, Livret A, LDDS, PEL, LEP, card), `GET /pfm/user/v1.1/transactions` with the query observed in the spike (`accountIds=<id>`, ...), then `pageToken=<meta.nextPageToken>` until the token is absent. Current account, Livret A, LDDS, PEL and LEP are ordered by `accountingDate` and paging stops at the first page that reaches a row booked more than 365 days ago (`HISTORY_DAYS`), but only once a strictly newest-first step has been read; older rows already stored are kept. Until then, or if a row is newer than one read before it, the account is paged to the end (observed live newest first on 2026-12-28). Hard cap: 60 pages per account, beyond that `UPSTREAM_FORMAT_CHANGED` with `cause=page-cap` (never a silent truncation). Cards are paged to the end, under the same cap. All reads share one 100 s `/accounts` deadline, which can trip first (`UPSTREAM_UNAVAILABLE`). Then, last, the rows older than the window are paged on the time left (70 % of the deadline at most), best effort: a failure there never fails the import (`fetcher._read_older`). A PER or a loan has no PFM transactions: no call, no IBAN.
 - per loan, `GET /bapi/personalLoanPrd/v1/personalLoanPrdSynthesisView/<contractId.id>` with the **personal-loan token** (see below).
 
 Supported products, from `productFamilyPFM.code` / `subProductFamilyPFM.code`
@@ -196,7 +196,8 @@ outstanding, the sum of operations with a future `dueDate`, so <= 0):
   "fillingRatio": "str|null", "cardNature": "CREDIT|DEFERRED_DEBIT|IMMEDIATE_DEBIT|null",
   "parentExternalId": "str|null",
   "transactions": [{"externalId": "9001", "date": "YYYY-MM-DD", "dueDate": "YYYY-MM-DD",
-                    "amount": "-12.5", "currency": "EUR", "label": "str"}],
+                    "amount": "-12.5", "currency": "EUR", "label": "str",
+                    "typeCode": "str|null", "accountingDate": "YYYY-MM-DD|null"}],
   "snapshotComplete": true,
   "loan": null}],
  "unsupported": [{"externalId": "1003", "familyCode": "7", "subFamilyCode": "01|null"}],

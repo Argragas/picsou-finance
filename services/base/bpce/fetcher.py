@@ -19,6 +19,7 @@ transactions query, and the `meta.nextPageToken` / `pageToken` pagination
 (the last page has no token). Not verified: see `_fetch_card_pages`.
 """
 
+import asyncio
 import copy
 import json
 import logging
@@ -58,8 +59,9 @@ PAGE_SIZE = 50
 # Accounts and savings are queried in `accountingDate` order and read back to this
 # many days before today, then paging stops: a long-held current account has far
 # more history than one import can page through before the deadline (issue #397).
-# The direction is not confirmed live: the early stop only applies once rows are
-# observed newest first (see `_paginate`).
+# Observed live newest first on 2026-12-28, for one current account: the early stop
+# still applies only once rows are seen in that order (see `_paginate`). The rows
+# older than that are read last, best effort (see `_read_older`).
 HISTORY_DAYS = 365
 # More pages than this for one account, before the history window is reached,
 # fails the import: never a silent truncation. 60 pages of 50 for one account take
@@ -181,8 +183,8 @@ def _accounting_dates(page: dict) -> list:
 async def _paginate(client: httpx.AsyncClient, url: str, query: dict, *, since: Optional[date] = None) -> list:
     """Every page, or with `since` the pages down to the first row booked before it.
 
-    The early stop needs newest-first rows. The sort direction was never observed
-    live, so it applies only once a row booked strictly earlier than the one before
+    The early stop needs newest-first rows. That order was observed live
+    on one account only, so it applies only once a row booked strictly earlier than the one before
     it has been read; a row newer than one already read turns it off for good. One
     old row, or rows all booked on one day, prove no order: the account is paged on.
     """
@@ -210,8 +212,8 @@ async def _paginate(client: httpx.AsyncClient, url: str, query: dict, *, since: 
     raise UpstreamFormatChanged("Too many transaction pages for one account", cause="page-cap")
 
 
-async def _fetch_pages(client: httpx.AsyncClient, base_url: str, account_id: str, *, since: date) -> list:
-    query = {
+def _account_query(account_id: str) -> dict:
+    return {
         "businessType": "UserProfile",
         "include": "Merchant",
         "take": str(PAGE_SIZE),
@@ -223,7 +225,57 @@ async def _fetch_pages(client: httpx.AsyncClient, base_url: str, account_id: str
         "useAndSearchForParsedData": "false",
         "parsedData": json.dumps(TRANSACTIONS_PARSED_DATA, separators=(",", ":")),
     }
-    return await _paginate(client, base_url + TRANSACTIONS_PATH, query, since=since)
+
+
+async def _fetch_pages(client: httpx.AsyncClient, base_url: str, account_id: str, *, since: date) -> list:
+    return await _paginate(client, base_url + TRANSACTIONS_PATH, _account_query(account_id), since=since)
+
+
+async def _read_older(
+    client: httpx.AsyncClient, base_url: str, pages_by_account: dict, transactions: dict, until: float
+) -> None:
+    """Adds the rows older than the window to `transactions`, page after page, until `until` (loop time).
+
+    Best effort: whatever stops it, the rows already read stay and the import succeeds. They
+    follow the window without a gap in booking date, so the balances worked out from them hold.
+    The accounts with the fewest pages come first: a long one cannot take all the time.
+    shortcut: every import reads them again, store how far the bank goes if that gets too slow.
+    """
+    try:
+        async with asyncio.timeout_at(until):
+            for account_id, pages in sorted(pages_by_account.items(), key=lambda item: len(item[1])):
+                try:
+                    await _read_older_of(client, base_url, account_id, pages, transactions[account_id])
+                except (FetchError, accounts_parser.ParseError) as exc:
+                    log.info("older transactions of one account stopped: code=%s", exc.code)
+    except TimeoutError:
+        log.info("older transactions: time budget reached")
+    except replay.SessionExpired as exc:
+        log.info("older transactions stopped: code=%s", exc.code)
+
+
+async def _read_older_of(
+    client: httpx.AsyncClient, base_url: str, account_id: str, pages: list, rows: list
+) -> None:
+    known = {row["externalId"] for row in rows}
+    token = _next_page_token(pages[-1])
+    oldest = min(_accounting_dates(pages[-1]), default=None)
+    for _ in range(MAX_PAGES_PER_ACCOUNT - len(pages)):
+        if token is None:
+            return
+        page = await _get_json(
+            client, base_url + TRANSACTIONS_PATH, {**_account_query(account_id), "pageToken": token}
+        )
+        token = _next_page_token(page)
+        booked = _accounting_dates(page)
+        if oldest is not None and any(day > oldest for day in booked):
+            return  # not newest first: a row may be missing in between
+        oldest = min(booked, default=oldest)
+        older = accounts_parser.parse_transactions([page], account_external_id=account_id)
+        if any(row["currency"] != "EUR" for row in older):
+            return  # the backend refuses the whole import for one
+        rows.extend(row for row in older if row["externalId"] not in known)
+        known.update(row["externalId"] for row in older)
 
 
 async def _fetch_card_pages(client: httpx.AsyncClient, base_url: str, card_id: str) -> list:
@@ -331,6 +383,7 @@ def _serialise_account(
                 "currency": t["currency"],
                 "label": t["label"],
                 "typeCode": t.get("typeCode"),
+                "accountingDate": t.get("accountingDate"),
             }
             for t in transactions
         ],
@@ -541,6 +594,7 @@ async def fetch_import(
     per_detail: Optional[PerDetailProvider] = None,
     home_loan_token: Optional[LoanTokenProvider] = None,
     home_loan_base_url: Optional[str] = None,
+    older_until: Optional[float] = None,
 ) -> dict:
     """The `POST /accounts` response body, or a typed error.
 
@@ -552,6 +606,9 @@ async def fetch_import(
     each is only awaited when the synthesis holds a loan of its kind. Without it, the
     `loan` of those loans is null. A family the site has no app for (`Site.unsupported_families`)
     is listed in `unsupported` and never read.
+
+    `older_until` (loop time) is how long the rows older than `HISTORY_DAYS` may be read, once
+    everything else is; without it they are not.
     """
     base_url = site.data_base_url if base_url is None else base_url
     if home_loan_base_url is None and site.home_loan is not None:
@@ -589,6 +646,7 @@ async def fetch_import(
         since = accounts_parser._today(today) - timedelta(days=HISTORY_DAYS)
         transactions: dict = {}
         unavailable: dict = {}  # externalId -> code
+        windowed: dict = {}  # externalId -> the pages of an account read back to `since`
         stage = "transactions"  # only the current account's failure gets past the loop
         for account in accounts:
             external_id = account["externalId"]
@@ -604,6 +662,8 @@ async def fetch_import(
                 transactions[external_id] = accounts_parser.build_account(
                     account, pages, today=today, provisional_kinds=site.provisional_kinds
                 )
+                if kind in accounts_parser.PFM_KINDS and kind != "CARD":
+                    windowed[external_id] = pages
             except (FetchError, accounts_parser.ParseError) as exc:
                 if kind == _CURRENT_KIND:
                     if isinstance(exc, FetchError):
@@ -632,6 +692,8 @@ async def fetch_import(
         pensions, per_unavailable, per_listed = await _fetch_per_details(accounts, per_detail)
         unavailable.update(loan_unavailable)
         unavailable.update(per_unavailable)
+        if older_until is not None:
+            await _read_older(client, base_url, windowed, transactions, older_until)
         for account in accounts:
             # An assurance vie whose insurer answer changed shape (unparseable detail, or no detail
             # object) and a `4/05` contract whose product the insurer reader does not know are also

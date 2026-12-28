@@ -5,6 +5,7 @@ payloads come from `fixtures_synthetic.json` (invented values). No network, no
 real credentials, no bank data.
 """
 
+import asyncio
 import copy
 import io
 import json
@@ -189,6 +190,7 @@ class HappyPathTest(unittest.IsolatedAsyncioTestCase):
                 "currency": "EUR",
                 "label": LABEL_MARKER,
                 "typeCode": "1",
+                "accountingDate": "2026-10-01",
             },
         )
 
@@ -509,6 +511,108 @@ class HistoryWindowTest(unittest.IsolatedAsyncioTestCase):
                 await run_fetch(ce)
 
         self.assertIn("stage=transactions cause=page-cap", "\n".join(logs.output))
+
+    async def _older(self, *pages: list[date], seconds: float = 30, answer: Callable | None = None) -> list[str]:
+        """The dates read of a current account made of `pages`, older ones asked for `seconds`;
+        `answer` replaces the bank's from the third page on."""
+        listed = _listed_history(*pages)
+
+        async def handler(request: httpx.Request):
+            if answer is not None and request.url.params.get("pageToken") == "T2":
+                return await answer(request)
+            return listed(request)
+
+        ce = FakeCE()
+
+        async def handle(request: httpx.Request) -> httpx.Response:
+            if request.url.path == TX_PATH:
+                response = await handler(request)
+                if response is not None:
+                    return response
+            return ce.handle(request)
+
+        result = await fetcher.fetch_import(
+            main.SITE, SECRET_TOKEN, transport=httpx.MockTransport(handle), today=TODAY,
+            older_until=asyncio.get_running_loop().time() + seconds,
+        )
+        self.assertEqual(result["unavailable"], [])
+        self.assertEqual(len(result["accounts"]), 3)
+        current = next(a for a in result["accounts"] if a["externalId"] == "1001")
+        return [t["date"] for t in current["transactions"]]
+
+    async def test_the_rows_older_than_the_window_are_read_to_the_end(self):
+        days = [TODAY - timedelta(days=n) for n in (1, 400, 500, 900)]
+
+        self.assertEqual(await self._older(*[[day] for day in days]), [d.isoformat() for d in days])
+
+    async def test_a_failure_past_the_window_keeps_what_was_read(self):
+        days = [TODAY - timedelta(days=n) for n in (1, 400, 500, 900)]
+
+        def answering(response: httpx.Response) -> Callable:
+            async def answer(_: httpx.Request) -> httpx.Response:
+                return response
+
+            return answer
+
+        async def slow(_: httpx.Request) -> httpx.Response:
+            await asyncio.sleep(30)
+            raise AssertionError("not cancelled")
+
+        async def unreachable(_: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("down")
+
+        bad_row = {"data": [{"id": 1, "accountId": "1001"}], "meta": {}}
+        dollar_row = {**_dated_row(9000, days[2]), "currency": "USD"}
+        dollars = {"data": [dollar_row], "meta": {}}
+        cases = {
+            "500": (answering(httpx.Response(500)), 30),
+            "401": (answering(httpx.Response(401)), 30),
+            "bad row": (answering(httpx.Response(200, json=bad_row)), 30),
+            "bad page": (answering(httpx.Response(200, json={})), 30),
+            "not in EUR": (answering(httpx.Response(200, json=dollars)), 30),
+            "transport": (unreachable, 30),
+            "timeout": (slow, 0.2),
+        }
+        for name, (answer, seconds) in cases.items():
+            with self.subTest(name):
+                read = await self._older(*[[day] for day in days], seconds=seconds, answer=answer)
+                self.assertEqual(read, [d.isoformat() for d in days[:2]])
+
+    async def test_one_accounts_failure_leaves_the_older_rows_of_the_others(self):
+        days = [TODAY - timedelta(days=n) for n in (1, 400, 500)]
+        listed = _listed_history(*[[day] for day in days])
+
+        def both(request: httpx.Request) -> httpx.Response | None:
+            account = request.url.params["accountIds"]
+            if account not in ("1001", "1002"):
+                return None
+            if account == "1001" and request.url.params.get("pageToken") == "T2":
+                return httpx.Response(400)
+            current = httpx.Request("GET", request.url.copy_set_param("accountIds", "1001"))
+            page = json.loads(listed(current).content)
+            for row in page["data"]:
+                row["accountId"] = int(account)
+            return httpx.Response(200, json=page)
+
+        result = await run_fetch(
+            FakeCE(tx_override=both), older_until=asyncio.get_running_loop().time() + 30
+        )
+
+        read = {a["externalId"]: len(a["transactions"]) for a in result["accounts"]}
+        self.assertEqual((read["1001"], read["1002"]), (2, 3))
+
+    async def test_older_pages_that_are_not_newest_first_are_left_out(self):
+        days = [TODAY - timedelta(days=n) for n in (1, 400, 390, 900)]
+
+        self.assertEqual(await self._older(*[[day] for day in days]), [d.isoformat() for d in days[:2]])
+
+    async def test_older_rows_stop_at_the_page_cap_without_failing(self):
+        ce = FakeCE(tx_override=_dated_history(rows_per_day=3))
+
+        result = await run_fetch(ce, older_until=asyncio.get_running_loop().time() + 30)
+
+        current = next(a for a in result["accounts"] if a["externalId"] == "1001")
+        self.assertEqual(len(current["transactions"]), fetcher.MAX_PAGES_PER_ACCOUNT * fetcher.PAGE_SIZE)
 
     async def test_an_unreadable_accounting_date_is_a_format_change(self):
         pages = default_pages()

@@ -12,6 +12,9 @@ from .site import Site
 
 log = logging.getLogger("bpce")
 
+# The part of the deadline after which no transaction older than the window is asked.
+OLDER_SHARE = 0.7
+
 
 class AccountRead:
     """Own the latest verified session for one import, never across members."""
@@ -25,6 +28,7 @@ class AccountRead:
         self.transport = transport
         self.state = state
         self.deadline = deadline
+        self.older_until: float | None = None
 
     async def _token(self, **kwargs) -> str:
         result = await self.cache.get(self.state, transport=self.transport, **kwargs)
@@ -63,7 +67,7 @@ class AccountRead:
 
         return await fetcher.fetch_import(
             self.site, token, transport=self.transport, loan_token=loan_token,
-            per_detail=per_detail, home_loan_token=home_loan_token,
+            per_detail=per_detail, home_loan_token=home_loan_token, older_until=self.older_until,
         )
 
     async def _fetch_accounts(self) -> dict:
@@ -78,6 +82,7 @@ class AccountRead:
 
     async def run(self) -> dict:
         original = self.state
+        self.older_until = asyncio.get_running_loop().time() + self.deadline * OLDER_SHARE
         try:
             async with asyncio.timeout(self.deadline):
                 result = await self._fetch_accounts()

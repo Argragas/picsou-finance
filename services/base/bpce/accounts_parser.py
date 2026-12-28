@@ -565,6 +565,17 @@ def _type_code(row: dict) -> Optional[str]:
     return str(code)
 
 
+def _booked_on(row: dict) -> Optional[str]:
+    """`parsedData.accountingDate` in ISO form, or None when absent or unreadable (never an error)."""
+    parsed = row.get("parsedData")
+    if not isinstance(parsed, dict):
+        return None
+    try:
+        return _iso_date(parsed.get("accountingDate"), INVALID_TRANSACTIONS, "accountingDate").isoformat()
+    except ParseError:
+        return None
+
+
 def _transaction(row: Any, where: str) -> dict:
     row = _object(row, INVALID_TRANSACTIONS, where)
     tx_id = row.get("id")
@@ -581,6 +592,7 @@ def _transaction(row: Any, where: str) -> dict:
         "currency": _text(row.get("currency"), INVALID_TRANSACTIONS, f"{where}.currency"),
         "label": _text(row.get("text"), INVALID_TRANSACTIONS, f"{where}.text"),
         "typeCode": _type_code(row),
+        "accountingDate": _booked_on(row),
         "accountExternalId": str(account_id),
     }
 
