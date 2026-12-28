@@ -1,13 +1,13 @@
 # Feature: Bricks.co connector (`bricks-auth`)
 
-> Last updated: 2026-12-15
+> Last updated: 2026-12-28
 
 ## Context
 
 Bricks.co sells fractional real-estate project bonds ("bricks"). It has no API for members, so a
 browser sidecar signs in as the member and reads the portfolio the web app shows; the backend
-connector (`backend-rs/src/connectors/bricks`) turns it into accounts (issue #902). The settings
-screen that starts the login is not there yet: until then the routes are API-only.
+connector (`backend-rs/src/connectors/bricks`) turns it into accounts (issue #902). Members
+connect from the add-account window or the Connections page.
 
 ## How it works
 
@@ -61,11 +61,21 @@ The backend repeats the sidecar's checks (EUR only, `snapshotComplete`, amounts 
 contracts adding up to `contractsTotalEur`) and writes nothing when one fails. The refreshed
 `sessionState` the sidecar returns replaces the stored one in the same transaction as the accounts.
 
+### Screen
+
+`BricksPanel` is the shared `SidecarSessionPanel`: e-mail and password, then the e-mailed code. A wrong
+code leaves the code form open (`otpRetryable`), as the sidecar keeps the attempt. The accounts and
+the panel wear Bricks' four tiles, taken from the wordmark in bricks.co's header.
+
+Not imported yet: the wallet's history, and each contract's rate, interest and repayment schedule.
+
 ### Key files
 
 - `services/bricks-auth/main.py` — endpoints, browser plumbing, request guard
 - `services/bricks-auth/portfolio_parser.py` — pure checks and cents-to-euros conversion
 - `backend-rs/src/connectors/bricks/mod.rs` — routes, sync strategy, account writes
+- `frontend/src/components/sync/BricksPanel.tsx`, `frontend/src/features/sync/{api,providers}.ts` — sign-in
+  panel and its API
 - `backend-rs/migrations/V172__bricks_sidecar_session.sql`,
   `backend-rs/src/db/sqlite/migrations/V19__bricks_sidecar_session.sql` — `BRICKS` in
   `sidecar_session`
@@ -122,3 +132,4 @@ contracts adding up to `contractsTotalEur`) and writes nothing when one fails. T
 - `backend-rs/src/connectors/bricks/mod.rs` (unit) — the backend's portfolio checks
 - `backend-rs/tests/integration/connectors/bricks.rs` — sync writes, refunded and missing
   contracts, session refresh and expiry, login mapping, against a stubbed sidecar
+- `frontend/src/components/sync/BricksPanel.test.tsx` — the code step, and a wrong code typed again

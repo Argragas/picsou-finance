@@ -1355,6 +1355,7 @@
       "corum": "SCPI y seguro de vida CORUM Life: participaciones, valoración y operaciones",
       "sofidy": "Participaciones de SCPI Sofidy, al precio de reembolso",
       "bienpreter": "Préstamos a empresas de Bienprêter: contratos, cuotas y monedero",
+      "bricks": "Crowdfunding inmobiliario de Bricks: contratos y monedero",
       "premiereBrique": "Crowdlending inmobiliario de La Première Brique: préstamos, proyectos en financiación y monedero",
       "louve": "Participaciones de SCPI compradas a través de Louve Invest, solo lectura, al precio de reembolso",
       "yomoni": "Seguro de vida Suravenir de gestión delegada, con el detalle de las posiciones",
@@ -2514,6 +2515,39 @@
         "formatChanged": "El formato del sitio de Bienprêter ha cambiado. Se han conservado tus datos.",
         "invalidData": "Bienprêter ha devuelto datos incoherentes. Se han conservado tus datos.",
         "serverError": "No se puede contactar con Bienprêter. Inténtalo de nuevo."
+      }
+    },
+    "bricks": {
+      "title": "Bricks",
+      "login": "Correo electrónico",
+      "password": "Contraseña",
+      "otpCode": "Código recibido por correo",
+      "otpPrompt": "Bricks te ha enviado un código por correo electrónico. Introdúcelo aquí.",
+      "connect": "Conectar",
+      "connecting": "Iniciando sesión…",
+      "validate": "Validar el código",
+      "validating": "Validando…",
+      "sync": "Sincronizar",
+      "queued": "Sincronización en espera…",
+      "syncing": "Sincronizando…",
+      "syncSuccess": "Sincronización de Bricks terminada.",
+      "clearSession": "Desconectar",
+      "noSession": "Ninguna sesión activa",
+      "sessionActive": "Sesión activa",
+      "scope": "Sincroniza tus contratos de Bricks (una cuenta por contrato, por el capital aún invertido) y el saldo de tu monedero. Los intereses y los calendarios de reembolso no se importan. Picsou no guarda tu contraseña. A las horas programadas, Picsou actualiza estos datos mientras la sesión sea válida. Si caduca, vuelve a iniciar sesión.",
+      "errors": {
+        "tooManyAttempts": "Demasiados intentos. Espera un momento.",
+        "invalidCredentials": "Correo electrónico o contraseña de Bricks incorrectos.",
+        "captchaBlocked": "La verificación antirrobot de Bricks ha bloqueado el acceso. Inténtalo más tarde.",
+        "invalidCode": "Código de verificación incorrecto o caducado. Inténtalo de nuevo.",
+        "mfaTypeUnsupported": "Tu cuenta de Bricks usa una aplicación de autenticación. Picsou solo admite el código enviado por correo electrónico.",
+        "authAttemptExpired": "El intento de conexión ha caducado. Empieza de nuevo.",
+        "sessionExpired": "La sesión de Bricks ha caducado. Vuelve a conectarte.",
+        "invalidSessionState": "La sesión de Bricks guardada no se puede usar. Vuelve a conectarte.",
+        "portfolioIncomplete": "Bricks ha devuelto una lista de contratos incompleta. Se han conservado tus datos.",
+        "formatChanged": "El formato del sitio de Bricks ha cambiado. Se han conservado tus datos.",
+        "invalidData": "Bricks ha devuelto datos incoherentes. Se han conservado tus datos.",
+        "serverError": "No se puede contactar con Bricks. Inténtalo de nuevo."
       }
     },
     "premiereBrique": {
