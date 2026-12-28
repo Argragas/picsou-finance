@@ -497,7 +497,9 @@ class SidecarWorkflowInventoryTest(unittest.TestCase):
                 if isinstance(node, ast.Call) and ast.unparse(node.func).split(".")[-1] in entry_points:
                     system = next((ast.unparse(k.value) for k in node.keywords if k.arg == "os"), None)
                     launches[f"{name}:{node.lineno}"] = system
-                elif isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "camoufox":
+                elif isinstance(node, ast.ImportFrom) and "camoufox" in (node.module or "").split("."):
+                    # Loading Camoufox itself keeps about 60 MiB in the sidecar for good.
+                    self.assertNotEqual(node.module, "camoufox.async_api", f"{name}: use picsou_sidecar.camoufox")
                     # Under another name, a launch would escape the check above.
                     self.assertEqual([a.name for a in node.names if a.asname and a.name in entry_points], [], name)
 

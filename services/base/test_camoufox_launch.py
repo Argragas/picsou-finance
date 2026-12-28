@@ -20,11 +20,15 @@ class CamoufoxLaunchTest(unittest.TestCase):
     def test_the_settings_survive_the_other_process(self):
         # In a process of its own: camoufox must not be loaded by the test run's.
         direct = json.loads(subprocess.run(
-            [sys.executable, "-c", launcher._COMPUTE_OPTIONS],
-            input=json.dumps(SETTINGS), capture_output=True, text=True, check=True).stdout)
+            [sys.executable, "-c", "import json\nfrom camoufox.utils import launch_options\n"
+             f"print(json.dumps(launch_options(**{SETTINGS!r})))"],
+            capture_output=True, text=True, check=True).stdout)
         options = asyncio.run(launcher._launch_options(SETTINGS))
 
-        self.assertEqual(options.keys(), direct.keys())
+        # The fingerprint (in `env`) is drawn at random each time, WebGL 2 with it.
+        for drawn in (options, direct):
+            drawn["firefox_user_prefs"].pop("webgl.enable-webgl2")
+        self.assertEqual({k: v for k, v in options.items() if k != "env"}, {k: v for k, v in direct.items() if k != "env"})
         self.assertEqual(options["proxy"], SETTINGS["proxy"])
         self.assertIs(options["headless"], True)
         self.assertIs(options["firefox_user_prefs"]["media.peerconnection.enabled"], False)
