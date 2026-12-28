@@ -3,7 +3,7 @@
 use std::sync::LazyLock;
 
 use chrono::NaiveDate;
-use regex::Regex;
+use regex::{Captures, Regex};
 use rust_decimal::Decimal;
 use serde_json::Value;
 
@@ -16,10 +16,12 @@ fn re(pattern: &str) -> Regex {
 
 static FORM: LazyLock<Regex> = LazyLock::new(|| re(r"(?s)<form\b([^>]*)>(.*?)</form>"));
 static INPUT: LazyLock<Regex> = LazyLock::new(|| re(r"(?s)<input\b([^>]*)>"));
-static ATTRIBUTE: LazyLock<Regex> = LazyLock::new(|| re(r#"([\w:-]+)\s*=\s*"([^"]*)""#));
+static ATTRIBUTE: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')"#));
 static SCRIPT: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?s)<script\b.*?</script>|<style\b.*?</style>"));
-static PROPS: LazyLock<Regex> = LazyLock::new(|| re(r#"data-svelte-props-value="([^"]*)""#));
+static PROPS: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"data-svelte-props-value=(?:"([^"]*)"|'([^']*)')"#));
 static TBODY: LazyLock<Regex> = LazyLock::new(|| re(r"(?s)<tbody\b[^>]*>(.*?)</tbody>"));
 static ROW: LazyLock<Regex> = LazyLock::new(|| re(r"(?s)<tr\b[^>]*>(.*?)</tr>"));
 static CELL: LazyLock<Regex> = LazyLock::new(|| re(r"(?s)<t[dh]\b[^>]*>(.*?)</t[dh]>"));
@@ -32,11 +34,19 @@ static AMOUNT: LazyLock<Regex> = LazyLock::new(|| re(r"^[-+]?\d+(?:\.\d{1,2})?$"
 
 const NO_OPERATION: &str = "Aucune opération";
 
+/// An attribute's value: the group between double quotes, or the next one, between single quotes.
+fn quoted<'a>(captures: &Captures<'a>, group: usize) -> &'a str {
+    captures
+        .get(group)
+        .or_else(|| captures.get(group + 1))
+        .map_or("", |m| m.as_str())
+}
+
 fn attribute(tag: &str, name: &str) -> Option<String> {
     ATTRIBUTE
         .captures_iter(tag)
         .find(|c| c[1].eq_ignore_ascii_case(name))
-        .map(|c| unescape_html(&c[2]))
+        .map(|c| unescape_html(quoted(&c, 2)))
 }
 
 /// A form as it was served: where it posts, the hidden fields to send back, and the others.
@@ -83,7 +93,7 @@ pub(super) fn visible_text(html: &str) -> String {
 /// The wallet balance every signed-in page carries in its header's properties.
 pub(super) fn wallet_balance(html: &str) -> Option<Decimal> {
     PROPS.captures_iter(html).find_map(|c| {
-        let props: Value = serde_json::from_str(&unescape_html(&c[1])).ok()?;
+        let props: Value = serde_json::from_str(&unescape_html(quoted(&c, 1))).ok()?;
         match props.pointer("/user/lastBalanceAmount")? {
             // An account that never moved money.
             Value::Null => Some(Decimal::ZERO),
@@ -196,6 +206,21 @@ mod tests {
         }
         for text in ["", "€", "n/a", "1,234,5 €"] {
             assert_eq!(amount(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn attributes_are_read_between_either_quotes() {
+        let props = "{&quot;user&quot;:{&quot;lastBalanceAmount&quot;:12.5}}";
+        for quote in ['"', '\''] {
+            let html = format!("<div data-svelte-props-value={quote}{props}{quote}></div>");
+            assert_eq!(wallet_balance(&html), Some(d("12.5")), "{quote}");
+            let tag = format!("name={quote}l&#039;e-mail{quote}");
+            assert_eq!(
+                attribute(&tag, "name").as_deref(),
+                Some("l'e-mail"),
+                "{quote}"
+            );
         }
     }
 

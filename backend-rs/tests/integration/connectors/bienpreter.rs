@@ -159,7 +159,7 @@ impl Site {
     fn signed_in_page(&self, path: &str, query: &HashMap<String, String>) -> String {
         let props = json!({ "user": { "lastBalanceAmount": n(&self.balance().to_string()) } });
         let props = props.to_string().replace('"', "&quot;");
-        let header = format!("<div data-svelte-props-value=\"{props}\"></div>");
+        let header = format!("<div data-svelte-props-value='{props}'></div>");
         if path != "/u/operations" {
             return header;
         }
