@@ -1,6 +1,6 @@
 # Feature: Docker deployment
 
-> Last updated: 2026-12-26
+> Last updated: 2026-12-28
 
 ## Context
 
@@ -652,7 +652,7 @@ until the next release: an older image [refuses to start](#starting-an-older-ima
 a database that a newer one migrated.
 
 To publish a nightly, run Actions > **Publish nightly** > **Run workflow**. The run takes the newest green commit
-of `main`, and its summary links what that commit adds to the last release. The app shows
+of `main`, and its summary links what that commit adds to the last release, if there is one. The app shows
 `nightly-<short sha>` as its version ([why it works this way](../decisions/2026-12-23-stable-and-nightly-channels.md)).
 The same run then builds the [desktop nightly](desktop-app.md#nightly-channel) from that commit.
 

@@ -421,7 +421,7 @@ class NightlyReleaseTest(unittest.TestCase):
     SHA = "0123456789abcdef0123456789abcdef01234567"
     VERSION = "1.3.1-nightly.202611152000"
 
-    def publish(self, *, nightly, published=True):
+    def publish(self, *, nightly, published=True, release="echo 1.3.0"):
         """Runs the job's scripts in order and returns the `gh` calls."""
         steps = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))["jobs"]["publish"]["steps"]
         with tempfile.TemporaryDirectory() as tmp:
@@ -442,7 +442,7 @@ echo "$*" | tr '\\n' ' ' >> "{log}"; echo >> "{log}"
 case "$*" in
   *git/ref/tags/*|"release view nightly -R"*) exit {0 if published else 1};;
   *"--json assets"*) printf '%s\\n' Picsou_1.3.1-nightly.1_x64-setup.exe latest.json Picsou.app.tar.gz;;
-  *releases/latest*) echo 1.3.0;;
+  *"api "*releases/latest*) {release};;
 esac
 """, encoding="utf-8")
             gh.chmod(0o755)
@@ -480,6 +480,16 @@ esac
                       [call.strip() for call in calls])
         created = next(call for call in calls if "release create" in call)
         self.assertIn("--prerelease --latest=false", created)
+
+    def test_a_repository_without_a_release_describes_its_nightly(self):
+        # `gh api` prints the body of a 404 on stdout, --jq or not.
+        for release, link in (("echo 1.3.0", True), ("echo Not Found; exit 1", False)):
+            with self.subTest(link=link):
+                calls, _ = self.publish(nightly=True, release=release)
+                edited = next(call for call in calls if "release edit" in call)
+                self.assertIn("Built from `main`", edited)
+                self.assertEqual("/compare/1.3.0..." in edited, link)
+                self.assertNotIn("Not Found", edited)
 
     def test_a_release_only_receives_its_files(self):
         calls, latest = self.publish(nightly=False)
