@@ -1741,6 +1741,7 @@
       "amex": "American Express credit card: balance and transactions",
       "corum": "CORUM SCPI and CORUM Life insurance: units, valuation and operations",
       "sofidy": "Sofidy SCPI units, at the withdrawal price",
+      "bienpreter": "Bienprêter business loans: contracts, instalments and wallet",
       "premiereBrique": "La Première Brique crowdlending: loans, projects still raising money and wallet",
       "louve": "SCPI units bought through Louve Invest, read-only, at the withdrawal price",
       "yomoni": "Suravenir life insurance in discretionary management, with fund holdings",
@@ -2803,6 +2804,38 @@
         "formatChanged": "The Sofidy website format changed. Your existing data was kept.",
         "invalidData": "Sofidy returned inconsistent data. Your existing data was kept.",
         "serverError": "Could not reach Sofidy. Please try again."
+      }
+    },
+    "bienpreter": {
+      "title": "Bienprêter",
+      "login": "Email address",
+      "password": "Password",
+      "otpCode": "Verification code",
+      "otpPrompt": "Bienprêter asks for your two-factor code. Enter it here.",
+      "connect": "Connect",
+      "connecting": "Signing in…",
+      "validate": "Validate the code",
+      "validating": "Validating…",
+      "sync": "Sync",
+      "queued": "Sync queued…",
+      "syncing": "Syncing…",
+      "syncSuccess": "Bienprêter sync complete.",
+      "clearSession": "Disconnect",
+      "noSession": "No active session",
+      "sessionActive": "Session active",
+      "scope": "Syncs your Bienprêter loans (capital still owed, one line per contract in a single account), their instalments, your wallet balance and its operations. Picsou does not store your password. Scheduled syncs update this data while your session is valid. When it expires, sign in again.",
+      "errors": {
+        "tooManyAttempts": "Too many attempts. Please wait.",
+        "invalidCredentials": "Incorrect Bienprêter email address or password.",
+        "invalidCode": "Incorrect or expired verification code. Try again.",
+        "mfaTypeUnsupported": "Bienprêter asks for a second factor Picsou cannot complete.",
+        "authAttemptExpired": "The sign-in attempt expired. Start again.",
+        "sessionExpired": "The Bienprêter session expired. Please reconnect.",
+        "invalidSessionState": "The stored Bienprêter session is unusable. Please reconnect.",
+        "portfolioIncomplete": "Bienprêter returned an incomplete list of loans. Your existing data was kept.",
+        "formatChanged": "The Bienprêter website format changed. Your existing data was kept.",
+        "invalidData": "Bienprêter returned inconsistent data. Your existing data was kept.",
+        "serverError": "Could not reach Bienprêter. Please try again."
       }
     },
     "premiereBrique": {

@@ -76,10 +76,12 @@ import type {
   FortuneoAuthInitResponse,
   CorumSessionStatus,
   SofidySessionStatus,
+  BienpreterSessionStatus,
   LouveConnectionStatus,
   LouveStartResponse,
   LouveCallback,
   SofidyAuthInitResponse,
+  BienpreterAuthInitResponse,
   IbkrConnectionStatus,
   SimplefinConnectionStatus,
   WiseConnectionStatus,
@@ -770,6 +772,25 @@ export const corumApi = {
 
   clearSession: () => api.delete('/corum/session'),
 
+}
+
+// --- Bienprêter ---
+
+export const bienpreterApi = {
+  initiateAuth: (email: string, password: string) =>
+    api.post<BienpreterAuthInitResponse>('/bienpreter/auth/initiate', { email, password }).then(r => r.data),
+
+  completeAuth: (processId: string, code: string) =>
+    api.post<BienpreterSessionStatus>('/bienpreter/auth/complete', { processId, code }).then(r => r.data),
+
+  sync: () => api.post<BienpreterSessionStatus>('/bienpreter/sync').then(r => r.data),
+
+  getStatus: () =>
+    api
+      .get<BienpreterSessionStatus>('/bienpreter/status', { skipGlobalErrorRedirect: true })
+      .then(r => r.data),
+
+  clearSession: () => api.delete('/bienpreter/session'),
 }
 
 // --- Sofidy client space ---

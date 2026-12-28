@@ -258,6 +258,16 @@ export function PremiereBriqueLogo({ className }: LogoProps) {
   )
 }
 
+/** Bienprêter — monochrome emblem: a coin above an open hand. */
+export function BienpreterLogo({ className }: LogoProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M12 3a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z" />
+      <path d="M3 14h4l3 2h4.5a1.5 1.5 0 0 1 0 3H11v1h4.5l4.3-3.2a1.4 1.4 0 0 1 1.7 2.2L16 23H8l-2-1.5H3V14Z" />
+    </svg>
+  )
+}
+
 /** Yomoni — geometric monochrome Y emblem. */
 export function YomoniLogo({ className }: LogoProps) {
   return (

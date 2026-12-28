@@ -30,6 +30,7 @@ describe('loanForLine', () => {
 
 describe('linePlatformName', () => {
   it('names the platform a line\'s prefix stands for, for its mark\'s accessible name', () => {
+    expect(linePlatformName('BIENPRETER-3F9A2C')).toBe('Bienprêter')
     expect(linePlatformName('lpb-operation-3f9a2c')).toBe('La Première Brique')
     expect(linePlatformName('CW8')).toBeUndefined()
     expect(linePlatformName(null)).toBeUndefined()

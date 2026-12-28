@@ -21,7 +21,9 @@ describe('loan display', () => {
     expect(loanState({ repaid: false, late: false })).toBe('ONGOING')
   })
   it('makes a running loan a position by its line, except on a platform without lines', () => {
-    const lines = new Set(['LPB-OPERATION-AA'])
+    const lines = new Set(['LPB-OPERATION-AA', 'BIENPRETER-AA'])
+    expect(isPosition({ provider: 'BIENPRETER', repaid: false, ticker: 'BIENPRETER-AA' }, lines)).toBe(true)
+    expect(isPosition({ provider: 'BIENPRETER', repaid: false, ticker: 'BIENPRETER-BB' }, lines)).toBe(false)
     expect(isPosition({ provider: 'PREMIERE_BRIQUE', repaid: false, ticker: 'lpb-operation-aa' }, lines)).toBe(true)
     expect(isPosition({ provider: 'PREMIERE_BRIQUE', repaid: false, ticker: 'LPB-OPERATION-BB' }, lines)).toBe(false)
     // Its capital all back but its interest still due: no line, still running, never hidden.
@@ -48,6 +50,7 @@ describe('platformName', () => {
   it('names a loan entered by hand after its account, and an imported one after its platform', () => {
     expect(platformName({ provider: 'MANUAL' }, 'Plateforme Synthétique')).toBe('Plateforme Synthétique')
     expect(platformName({ provider: 'MANUAL' }, '  ')).toBe('MANUAL')
+    expect(platformName({ provider: 'BIENPRETER' })).toBe('Bienprêter')
     expect(platformName({ provider: 'PREMIERE_BRIQUE' }, 'Plateforme Synthétique')).toBe('La Première Brique')
   })
 })
