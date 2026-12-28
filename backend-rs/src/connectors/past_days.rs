@@ -43,6 +43,28 @@ pub fn closing(
     ((value - value_today).abs() <= tolerance).then_some(by_day)
 }
 
+/// The value at the end of each day something moved, walked back from `value_today`: for a bank that
+/// gives its operations over a window only, so that what the account held before is not known. The
+/// moves must have no gap up to today. None without a move, or when a balance that cannot be
+/// negative (`overdraft` false) would be: an operation is unknown.
+pub fn walked_back(
+    moves: impl IntoIterator<Item = (NaiveDate, Decimal)>,
+    value_today: Decimal,
+    overdraft: bool,
+    today: NaiveDate,
+) -> Option<CashByDay> {
+    let mut by_day: CashByDay = BTreeMap::new();
+    for (day, amount) in moves.into_iter().filter(|(day, _)| *day <= today) {
+        *by_day.entry(day).or_default() += amount;
+    }
+    let mut value = value_today;
+    for closing in by_day.values_mut().rev() {
+        value -= std::mem::replace(closing, value);
+    }
+    let possible = overdraft || by_day.values().all(|closing| *closing >= Decimal::ZERO);
+    (possible && !by_day.is_empty()).then_some(by_day)
+}
+
 /// The day the account was created, in the application's zone.
 pub fn created_on(created_at: DateTime<Utc>, zone: Tz) -> NaiveDate {
     created_at.with_timezone(&zone).date_naive()
@@ -123,6 +145,34 @@ mod tests {
         let later = [("2026-01-01", 100), ("2026-01-07", 5)];
         assert_eq!(drawn(&later, 100, 0), Some(vec![100; 4]));
         assert_eq!(drawn(&[], 0, 0), Some(vec![]));
+    }
+
+    #[test]
+    fn a_window_is_walked_back_from_today() {
+        let day = |value: &str| value.parse::<NaiveDate>().unwrap();
+        let walked = |moves: &[(&str, i64)], value_today: i64, overdraft| {
+            let moves = moves.iter().map(|(on, amount)| (day(on), (*amount).into()));
+            walked_back(moves, value_today.into(), overdraft, day("2026-01-06"))
+                .map(|days| days.into_values().collect::<Vec<Decimal>>())
+        };
+        // The last move is after today: it is not in today's value.
+        let moves = [
+            ("2026-01-04", -40),
+            ("2026-01-01", 100),
+            ("2026-01-04", 5),
+            ("2026-01-07", 9),
+        ];
+        assert_eq!(
+            walked(&moves, 500, false),
+            Some(vec![535.into(), 500.into()])
+        );
+        let credited = [("2026-01-01", 1), ("2026-01-04", 60)];
+        assert_eq!(
+            walked(&credited, 50, true),
+            Some(vec![(-10).into(), 50.into()])
+        );
+        assert_eq!(walked(&credited, 50, false), None);
+        assert_eq!(walked(&[], 50, true), None);
     }
 
     #[test]

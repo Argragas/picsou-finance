@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import unittest
+from datetime import date, timedelta
 from unittest.mock import patch
 
 import httpx
@@ -19,7 +20,7 @@ from fastapi.testclient import TestClient
 
 import main
 from bpce import fetcher, replay
-from test_fetcher import DATA_HOST, FIXTURES, LOAN_ID, FakeCE, default_pages
+from test_fetcher import DATA_HOST, FIXTURES, LOAN_ID, FakeCE, _listed_history, default_pages
 from test_replay import (
     ALL_SECRETS,
     SECRET_TOKEN,
@@ -410,6 +411,16 @@ class AccountsEndpointTest(unittest.TestCase):
         self.assertEqual(response.status_code, 502)
         self.assertEqual(response.json(), {"detail": "UPSTREAM_UNAVAILABLE"})
         self.assertNotIn("accounts", response.text)
+
+    def test_the_rows_older_than_the_window_are_asked(self):
+        today = date.today()
+        days = [[today - timedelta(days=n)] for n in (1, 400, 500)]
+
+        response = self.post_accounts(FakeCE(tx_override=_listed_history(*days)).transport())
+
+        self.assertEqual(response.status_code, 200)
+        current = next(a for a in response.json()["accounts"] if a["externalId"] == "1001")
+        self.assertEqual([t["accountingDate"] for t in current["transactions"]], [d[0].isoformat() for d in days])
 
     def products_ce(self, **kwargs) -> FakeCE:
         # Isolate the second loan OAuth chain here; the complete PER HTTP flow has

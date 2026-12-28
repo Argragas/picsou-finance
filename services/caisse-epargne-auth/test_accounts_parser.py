@@ -876,6 +876,7 @@ class TransactionsTest(unittest.TestCase):
             "currency": "EUR",
             "label": "FAKE ACHAT 1",
             "typeCode": "1",
+            "accountingDate": "2026-10-01",
             "accountExternalId": "1001",
         })
 

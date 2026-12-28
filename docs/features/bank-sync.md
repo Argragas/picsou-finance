@@ -812,6 +812,10 @@ proves it:
 - **Bienprêter** and **Trading 212**: not in these lists. Their own import draws the days before
   the account was created, from operations checked against the balance (`connectors::past_days`),
   and Trading 212 replays its securities with the shared reconstruction.
+- **Caisse d'Epargne** and **Banque Populaire**: not in these lists either. Their import walks the
+  days before the account was created back from its balance (`past_days::walked_back`, see
+  [caisse-epargne.md](caisse-epargne.md)): the stored rows carry the operation's date and can be booked
+  days later, which the check of the shared sweep against stored days would refuse for good.
 - **Pushed accounts** (`ext_` prefix): never. Their past is what
   their source states ([snapshot-contract.md](snapshot-contract.md)).
 
