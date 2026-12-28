@@ -63,7 +63,10 @@ pub(super) fn records(contracts: &[Contract], today: NaiveDate) -> Vec<LoanRecor
     contracts
         .iter()
         .map(|contract| {
-            let repaid = contract.capital_left_eur.is_zero();
+            // No capital left is not enough: interest may still be due, or the schedule not be there.
+            let repaid = contract.capital_left_eur.is_zero()
+                && !contract.dues.is_empty()
+                && contract.dues.iter().all(|due| due.paid);
             LoanRecord {
                 product: Product::Operation,
                 project_key: contract.id.to_string(),
@@ -104,4 +107,39 @@ pub(super) fn records(contracts: &[Contract], today: NaiveDate) -> Vec<LoanRecor
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_sidecars::bienpreter::Due;
+
+    #[test]
+    fn a_loan_without_capital_left_is_repaid_only_once_its_whole_schedule_is_paid() {
+        let due = |date: &str, paid, capital: i64| Due {
+            date: date.parse().unwrap(),
+            paid,
+            capital_eur: Decimal::from(capital),
+            interest_eur: Decimal::ONE,
+        };
+        let mut contract = Contract {
+            id: 7,
+            project: "Projet Alpha".to_owned(),
+            rate_percent: None,
+            signed_on: "2026-01-10".parse().unwrap(),
+            amount_eur: Decimal::from(100),
+            capital_left_eur: Decimal::ZERO,
+            dues: vec![due("2026-02-10", true, 100), due("2026-03-10", true, 0)],
+        };
+        let state = |contract: &Contract| {
+            let today = "2026-04-01".parse().unwrap();
+            let record = records(std::slice::from_ref(contract), today).remove(0);
+            (record.repaid, record.late)
+        };
+        assert_eq!(state(&contract), (true, false));
+        contract.dues[1].paid = false;
+        assert_eq!(state(&contract), (false, true));
+        contract.dues.clear();
+        assert_eq!(state(&contract), (false, false));
+    }
 }
