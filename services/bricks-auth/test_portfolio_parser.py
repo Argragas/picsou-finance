@@ -160,6 +160,7 @@ class ParseDetailsTest(unittest.TestCase):
                 payment("2030-05-31", False, "100.00", "9.00"),
                 payment("2032-02-29", False, "800.00", None),
             ],
+            "worth": [],
         })
 
     def test_a_royalty_costs_its_purchases_whatever_its_bricks_are_worth(self):
@@ -168,6 +169,25 @@ class ParseDetailsTest(unittest.TestCase):
             self.assertEqual((details["kind"], details["investedEur"], details["repaidEur"]),
                              ("ROYALTY", Decimal("100.00"), Decimal("0.00")))
             self.assertEqual(details["payments"], [payment("2030-02-10", True, "0.00", "20.00")])
+
+    def test_a_royalty_is_worth_its_bricks_at_each_months_price(self):
+        chart = [{"month": "2030-04", "value": 800}, {"month": "2030-01", "value": 1_000},
+                 {"month": "2030-02", "value": 1_100}, {"month": "2030-03", "value": 1_200}]
+        bought = [{"type": "primary_purchase", "value": -6_000, "brickCount": 6, "date": "2030-01-15T10:00:00.000Z"},
+                  {"type": "primary_purchase", "value": -4_000, "brickCount": 4, "date": "2030-02-15T10:00:00.000Z"}]
+
+        def worth(price, transactions=bought):
+            detail = {**ROYALTY, "transactions": transactions, "property": {"brickPrice": price, "brickPriceChart": chart}}
+            return parse_details(ENTRY, detail)["worth"]
+
+        self.assertEqual(worth(800), [
+            {"date": date(2030, 2, 1), "valueEur": Decimal("66.00")},
+            {"date": date(2030, 3, 1), "valueEur": Decimal("120.00")},
+            {"date": date(2030, 4, 1), "valueEur": Decimal("80.00")},
+        ])
+        # A chart that does not end at today's price, or purchases without a date: no past price.
+        self.assertEqual(worth(801), [])
+        self.assertEqual(worth(800, ROYALTY["transactions"]), [])
 
     def test_a_contract_past_its_term_or_in_default_is_late(self):
         for change in ({"contractOverrunMonths": 2}, {"financialStatus": "repayment-default"}):

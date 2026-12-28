@@ -729,3 +729,96 @@ async fn the_wallets_operations_are_imported_once_when_they_add_up_to_it() {
     assert_eq!(rows[2].2.as_deref(), Some("revenus-capital"));
     assert_eq!(balances(&app).await[0].2, d("70"));
 }
+
+#[tokio::test]
+async fn the_curves_start_at_the_first_operation_and_not_at_the_connection() {
+    let named = |id: &str, name: &str, value: &str, details: Value| {
+        let mut contract = detailed(id, false, value, details);
+        contract["name"] = json!(name);
+        contract
+    };
+    let on = |day: &str, id: &str, kind: &str, about: Option<&str>, amount: &str| {
+        let mut row = operation(id, kind, about, amount);
+        row["date"] = json!(day);
+        row
+    };
+    let mut royalty = royalty_details(json!([]));
+    royalty["worth"] = json!([{ "date": "2020-03-01", "valueEur": "180.00" }]);
+    let mut body = portfolio(
+        vec![
+            named("p-1", "Projet A", "900.00", bond_details("1000.00")),
+            named("p-2", "Projet B", "150.00", royalty),
+            // Its purchase is not among the operations.
+            named("p-3", "Projet C", "900.00", bond_details("1000.00")),
+        ],
+        "1950.00",
+        "410.00",
+        "s",
+    );
+    let buy = "primary_purchase_with_refund";
+    body["operations"] = json!([
+        on("2020-01-10", "o-1", "topup_card", None, "1500.00"),
+        on("2020-01-15", "o-2", buy, Some("Projet A"), "-1000.00"),
+        on("2020-01-20", "o-3", buy, Some("Projet B"), "-200.00"),
+        on(
+            "2020-03-10",
+            "o-4",
+            "recurring_revenue",
+            Some("Projet A"),
+            "10.00"
+        ),
+        on(
+            "2020-03-10",
+            "o-5",
+            "obligation_principal_repayment_partial",
+            Some("Projet A"),
+            "100.00"
+        ),
+    ]);
+    let sidecar = MockServer::start().await;
+    answer(&sidecar, "/portfolio", body).await;
+    let app = app_with_sidecar(URL, &sidecar).await;
+    let (client, member_id) = admin(&app).await;
+
+    sync_stored(&app, &client, BANK, member_id, BASE).await;
+    let first = points(&app).await;
+    sync_again(&app, &client).await;
+
+    assert_eq!(points(&app).await, first, "a second sync moves no past day");
+    let at = |id: &str, day: &str| {
+        first
+            .iter()
+            .find(|p| p.0 == id && p.1.to_string() == day)
+            .map(|p| (p.2, p.3))
+    };
+    let (bond, share) = ("bricks_property_p-1", "bricks_property_p-2");
+    for (id, day, expected) in [
+        (bond, "2020-01-14", None),
+        (bond, "2020-01-15", Some(("1000", "1000"))),
+        (bond, "2020-03-09", Some(("1000", "1000"))),
+        (bond, "2020-03-10", Some(("900", "900"))),
+        // The purchase price until a brick price is known, then its cost beside it.
+        (share, "2020-02-29", Some(("200", "200"))),
+        (share, "2020-03-01", Some(("180", "200"))),
+        ("bricks_wallet", "2020-01-10", Some(("1500", "1500"))),
+        ("bricks_wallet", "2020-01-20", Some(("300", "300"))),
+        ("bricks_wallet", "2020-03-10", Some(("410", "410"))),
+    ] {
+        let expected = expected.map(|(value, cost)| (d(value), d(cost)));
+        assert_eq!(at(id, day), expected, "{id} {day}");
+    }
+    let unexplained = first.iter().filter(|p| p.0 == "bricks_property_p-3");
+    assert_eq!(unexplained.count(), 1, "today's point only");
+}
+
+async fn points(
+    app: &picsou::testing::TestApp,
+) -> Vec<(String, chrono::NaiveDate, Decimal, Decimal)> {
+    picsou::db::query_as(
+        "SELECT a.external_account_id, s.date, s.balance, s.invested_amount \
+         FROM balance_snapshot s JOIN account a ON a.id = s.account_id ORDER BY 1, 2",
+    )
+    .fetch_all(&app.state.db)
+    .await
+    .unwrap()
+}

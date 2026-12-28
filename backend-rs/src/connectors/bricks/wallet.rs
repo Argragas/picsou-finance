@@ -16,11 +16,18 @@ use crate::ledger::sidecar_import::{self, SidecarProvider};
 pub(super) struct Operation {
     /// Bricks' id, with the contract's for a revenue shared between several.
     id: String,
-    date: NaiveDate,
+    pub date: NaiveDate,
     kind: String,
     /// The project it is about, when there is one.
     about: Option<String>,
-    amount_eur: Decimal,
+    pub amount_eur: Decimal,
+}
+
+impl Operation {
+    /// Money put in the project of that name, or its capital paid back.
+    pub(super) fn is_capital_of(&self, project: &str) -> bool {
+        self.about.as_deref() == Some(project) && describe(&self.kind).1 == Some("LOAN")
+    }
 }
 
 /// The operations when they add up to the wallet, None (no transaction is written) otherwise.

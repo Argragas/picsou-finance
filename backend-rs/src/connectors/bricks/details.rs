@@ -32,6 +32,14 @@ struct Payment {
     interest_eur: Option<Decimal>,
 }
 
+/// What a royalty's bricks were worth from a day on.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Worth {
+    pub date: NaiveDate,
+    pub value_eur: Decimal,
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Details {
@@ -43,6 +51,9 @@ pub(super) struct Details {
     maturity_on: Option<NaiveDate>,
     late: bool,
     payments: Vec<Payment>,
+    /// By date; empty for a bond, worth the capital still owed.
+    #[serde(default)]
+    pub worth: Vec<Worth>,
 }
 
 /// The sidecar's details when they fit the contract's value, None (the value is written alone)
@@ -52,7 +63,8 @@ pub(super) fn accept(raw: serde_json::Value, refunded: bool, value: Decimal) -> 
     let amounts = [details.invested_eur, details.repaid_eur]
         .into_iter()
         .chain(details.payments.iter().map(|p| p.capital_eur))
-        .chain(details.payments.iter().filter_map(|p| p.interest_eur));
+        .chain(details.payments.iter().filter_map(|p| p.interest_eur))
+        .chain(details.worth.iter().map(|w| w.value_eur));
     let sound = amounts.into_iter().all(|a| a >= Decimal::ZERO)
         && match details.kind {
             Kind::Bond => details.invested_eur - details.repaid_eur == value,

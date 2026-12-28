@@ -133,6 +133,13 @@ class PaymentPayload(BaseModel):
     interestEur: Decimal | None = Field(ge=0)
 
 
+class WorthPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    date: date
+    valueEur: Decimal = Field(ge=0)
+
+
 class DetailsPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -144,6 +151,7 @@ class DetailsPayload(BaseModel):
     maturityOn: date | None
     late: bool
     payments: list[PaymentPayload]
+    worth: list[WorthPayload]
 
 
 class OperationPayload(BaseModel):
@@ -669,9 +677,10 @@ async def _read_portfolio(page: Page) -> dict[str, Any]:
     snapshot = parse_snapshot(properties, details, metrics, balances)
     snapshot["operations"] = None if rows is None else parse_operations(rows, balances)
     log.info(
-        "Bricks portfolio read (contracts=%d; without details=%d; operations=%s)",
+        "Bricks portfolio read (contracts=%d; without details=%d; with past prices=%d; operations=%s)",
         len(snapshot["contracts"]),
         sum(line["details"] is None for line in snapshot["contracts"]),
+        sum(bool(line["details"] and line["details"]["worth"]) for line in snapshot["contracts"]),
         "left out" if snapshot["operations"] is None else len(snapshot["operations"]),
     )
     return snapshot

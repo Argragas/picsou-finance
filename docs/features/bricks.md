@@ -85,6 +85,20 @@ Both are read apart from the balances. Details whose figures do not add up are l
 contract (the stored ones stay, marked with their date), and the operations are left out whole unless
 they add up to `totalBalance`. The sidecar logs how many were left out.
 
+### Past days
+
+The curves start at the first operation, not at the connection. The days before an account was created are
+worked out from the wallet's operations (`connectors::past_days`, shared with the other connectors); from
+then on each sync writes the value it read.
+
+- Wallet: every operation.
+- Bond: its purchases less the capital paid back, matched by project name.
+- Royalty: what its bricks cost, then the price of each month in `property.brickPriceChart` times the
+  bricks held. Bricks gives the last twelve months, so an older royalty shows its cost before them. The
+  chart is used only when it ends at today's `brickPrice`.
+
+Nothing is drawn for an account whose operations miss today's figure by more than a cent.
+
 The backend repeats the sidecar's checks (EUR only, `snapshotComplete`, amounts in whole cents, the
 contracts adding up to `contractsTotalEur`) and writes nothing when one fails. The refreshed
 `sessionState` the sidecar returns replaces the stored one in the same transaction as the accounts.
@@ -103,6 +117,7 @@ Not imported: the interest net of tax, which Bricks gives as a total and not per
 - `services/bricks-auth/portfolio_parser.py` — pure checks and cents-to-euros conversion
 - `backend-rs/src/connectors/bricks/mod.rs` — routes, sync strategy, account writes
 - `backend-rs/src/connectors/bricks/{details,wallet}.rs` — a contract's loan, the wallet's transactions
+- `backend-rs/src/connectors/bricks/history.rs` — a contract's days before the connection
 - `frontend/src/components/sync/BricksPanel.tsx`, `frontend/src/features/sync/{api,providers}.ts` — sign-in
   panel and its API
 - `backend-rs/migrations/V172__bricks_sidecar_session.sql`,

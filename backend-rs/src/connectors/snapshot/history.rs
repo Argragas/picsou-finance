@@ -36,7 +36,7 @@ pub(super) fn not_past(points: &[SnapshotPoint], today: NaiveDate) -> Option<usi
 }
 
 /// Writes the past days of `account_id`, in the caller's transaction.
-pub(super) async fn write(
+pub(crate) async fn write(
     conn: &mut DbHandle<'_>,
     account_id: i64,
     points: &[SnapshotPoint],

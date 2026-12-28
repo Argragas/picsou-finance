@@ -140,7 +140,25 @@ def _bond(detail: dict[str, Any], revenues: list[tuple[date, int]]) -> dict[str,
         "ratePercent": Decimal(str(rate)) if known else None,
         "maturityOn": maturity,
         "payments": payments,
+        "worth": [],
     }
+
+
+def _worth(detail: dict[str, Any]) -> list[dict[str, Any]]:
+    """What the bricks held were worth from each month Bricks gives a price for, by month."""
+    prices = {
+        date.fromisoformat(f"{_text(point['month'])}-01"): _cents(point["value"])
+        for point in _list(detail["property"]["brickPriceChart"])
+    }
+    # The chart must end at the price Bricks values the contract at: its unit is then the same.
+    if not prices or prices[max(prices)] != _cents(detail["property"]["brickPrice"]):
+        raise PortfolioFormatError("UPSTREAM_FORMAT_CHANGED")
+    bought = [(_day(line["date"]), _cents(line["brickCount"])) for line in detail["transactions"]]
+    worth = [
+        (month, price * sum(bricks for day, bricks in bought if day <= month))
+        for month, price in sorted(prices.items())
+    ]
+    return [{"date": month, "valueEur": _eur(value)} for month, value in worth if value]
 
 
 def _royalty(detail: dict[str, Any], revenues: list[tuple[date, int]]) -> dict[str, Any]:
@@ -161,6 +179,8 @@ def _royalty(detail: dict[str, Any], revenues: list[tuple[date, int]]) -> dict[s
         "ratePercent": None,
         "maturityOn": None,
         "payments": [_payment(day, True, 0, interest) for day, interest in revenues],
+        # Without it, the past days show what the bricks cost.
+        "worth": _read(lambda: _worth(detail)) or [],
     }
 
 

@@ -6,6 +6,7 @@
 //! (`wallet`) are left out alone when they cannot be read: the balances are written without them.
 
 mod details;
+mod history;
 mod wallet;
 
 use std::collections::HashSet;
@@ -26,6 +27,7 @@ use serde_json::json;
 
 use self::details::Details;
 use self::wallet::Operation;
+use super::past_days;
 use super::sidecar::flow::{self, Login};
 use super::sidecar::portfolio::{self, PortfolioAccount};
 use super::sidecar::template::error;
@@ -386,6 +388,7 @@ impl SyncStrategy for Strategy {
             if contract.refunded && existing.is_none() {
                 continue;
             }
+            let cost = details::invested(conn, contract, existing.as_ref()).await?;
             let account = PortfolioAccount {
                 external_id: &contract.external_id,
                 name: &contract.name,
@@ -394,12 +397,15 @@ impl SyncStrategy for Strategy {
                 color: ACCOUNT_COLOR,
                 balance_eur: contract.value_eur,
                 cash_balance: None,
-                invested_eur: details::invested(conn, contract, existing.as_ref()).await?,
+                invested_eur: cost,
             };
             let saved =
                 portfolio::write(state, conn, job.member_id, &account, &[], synced_at).await?;
             if let Some(saved) = saved {
                 details::write(conn, saved.id, contract, synced_at).await?;
+                if let Some(operations) = &prepared.operations {
+                    history::write(state, conn, &saved, operations, contract, cost).await?;
+                }
             }
         }
         // The snapshot is complete and reconciled, so a contract it no longer lists is no longer held.
@@ -452,6 +458,13 @@ impl SyncStrategy for Strategy {
         let saved = portfolio::write(state, conn, job.member_id, &wallet, &[], synced_at).await?;
         if let (Some(account), Some(operations)) = (saved, &prepared.operations) {
             wallet::import(state, conn, &account, operations).await?;
+            let closing = past_days::closing(
+                operations.iter().map(|o| (o.date, o.amount_eur)),
+                prepared.wallet_eur,
+                history::TOLERANCE,
+                state.clock.today(),
+            );
+            past_days::write(state, conn, &account, closing.as_ref()).await?;
         }
         // Bricks may rotate its session cookie on every visit; the template saves the row.
         session.update_session_state(state.crypto.encrypt(&prepared.session_state)?, synced_at);
