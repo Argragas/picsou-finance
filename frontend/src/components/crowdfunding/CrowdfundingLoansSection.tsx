@@ -22,7 +22,7 @@ import { InterestBasisControl } from './InterestBasisControl'
 import { LoanSheet } from './LoanSheet'
 import { ManualLoanDialog } from './ManualLoanDialog'
 import { UpcomingInstalmentsCard } from './UpcomingInstalmentsCard'
-import { LOAN_STATE_KEY, isPosition, loanLogoUrl, loanRate, loanState, platformName, type LoanState } from './loan-display'
+import { LOAN_STATE_KEY, isPosition, loanLogoUrl, loanRate, loanState, owesCapital, platformName, type LoanState } from './loan-display'
 import { givesNetInterest, netLoan } from './net-interest'
 import { providerLogoUrl } from '@/lib/provider-logos'
 
@@ -58,7 +58,8 @@ type PositionRow = {
 function loanRow(loan: CrowdfundingLoan): PositionRow {
   return {
     key: `loan-${loan.id}`, loan, name: loan.name, state: loanState(loan), invested: loan.investedEur,
-    rate: loan.ratePercent ?? null, repaid: loan.capitalRepaidEur, remaining: loan.remainingEur,
+    rate: loan.ratePercent ?? null, 
+    repaid: owesCapital(loan) ? loan.capitalRepaidEur : null, remaining: owesCapital(loan) ? loan.remainingEur : null,
     interest: loan.interestEur, gain: loan.gainEur, gainPercent: loan.gainPercent ?? null,
   }
 }

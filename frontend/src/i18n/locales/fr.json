@@ -2856,7 +2856,7 @@
       "clearSession": "Déconnecter",
       "noSession": "Aucune session active",
       "sessionActive": "Session active",
-      "scope": "Synchronise vos contrats Bricks (un compte par contrat, à hauteur du capital encore investi) et le solde de votre porte-monnaie. Les intérêts et le détail des échéances ne sont pas importés. Picsou n'enregistre pas votre mot de passe. Aux horaires prévus, Picsou actualise ces données si la session est encore valide. Si elle expire, reconnectez-vous.",
+      "scope": "Synchronise vos contrats Bricks (un compte par contrat, avec son taux, ses intérêts et ses échéances), le solde et les opérations de votre porte-monnaie. Vous vous connectez à Bricks avec Google ? Créez d'abord un mot de passe sur bricks.co avec « Mot de passe oublié ? ». Picsou n'enregistre pas votre mot de passe. Aux horaires prévus, Picsou actualise ces données si la session est encore valide. Si elle expire, reconnectez-vous.",
       "errors": {
         "tooManyAttempts": "Trop de tentatives. Veuillez patienter.",
         "invalidCredentials": "Adresse e-mail ou mot de passe Bricks incorrect.",
@@ -4483,7 +4483,8 @@
     },
     "product": {
       "OPERATION": "Opération",
-      "RENTAL": "Locatif"
+      "RENTAL": "Locatif",
+      "ROYALTY": "Royalties"
     },
     "state": {
       "COLLECTING": "En collecte",

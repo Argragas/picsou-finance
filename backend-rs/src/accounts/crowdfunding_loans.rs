@@ -80,7 +80,7 @@ pub struct LoanSummary {
     pub invested_eur: Decimal,
     #[serde(with = "crate::accounts::jdecimal")]
     pub capital_repaid_eur: Decimal,
-    /// Invested minus repaid; 0 once the loan is repaid.
+    /// Invested minus repaid; 0 once the loan is repaid, and for a royalty, which owes no capital.
     #[serde(with = "crate::accounts::jdecimal")]
     pub remaining_eur: Decimal,
     /// What the paid instalments paid on top of the capital: interest, bonus and late-payment
@@ -104,7 +104,8 @@ pub struct LoanSummary {
     /// A running manual loan's interest accrued to date, not yet paid (`accrued_interest`).
     #[serde(with = "crate::accounts::jdecimal::option")]
     pub accrued_interest_eur: Option<Decimal>,
-    /// For a repaid loan only: repaid + interest (bonus and penalty included) − invested.
+    /// For a repaid loan only: repaid + interest (bonus and penalty included) − invested. Absent
+    /// for a Bricks contract that ended without its whole capital: what it gave back is unknown.
     #[serde(with = "crate::accounts::jdecimal::option")]
     pub realized_eur: Option<Decimal>,
     pub repaid: bool,
@@ -194,14 +195,15 @@ fn view(line: &InstalmentRecord, loan_late: bool, today: NaiveDate) -> Instalmen
 }
 
 /// The ticker its platform's connector gives the loan's line in the account; a manual loan has no
-/// line (the account's value is the member's own).
+/// line (the account's value is the member's own), nor has a Bricks contract.
 fn line_ticker(provider: Provider, product: Product, project_key: &str) -> Option<String> {
     match provider {
         Provider::PremiereBrique => {
             Some(premiere_brique::line_ticker(product.as_str(), project_key))
         }
         Provider::Bienpreter => Some(bienpreter::line_ticker(project_key)),
-        Provider::Manual => None,
+        // Each Bricks contract is an account of its own, without lines.
+        Provider::Bricks | Provider::Manual => None,
     }
 }
 
@@ -411,7 +413,8 @@ fn summarize(loan: StoredLoan, schedule: &[&InstalmentRecord], today: NaiveDate)
     let bonus = sum(|l| l.bonus_eur);
     let penalty = sum(|l| l.penalty_eur);
     let gain = interest;
-    let remaining = if loan.repaid {
+    // A royalty is never owed back: what it is worth is its account's balance.
+    let remaining = if loan.repaid || loan.product == Product::Royalty {
         Decimal::ZERO
     } else {
         (loan.invested_eur - loan.capital_repaid_eur).max(Decimal::ZERO)
@@ -463,9 +466,12 @@ fn summarize(loan: StoredLoan, schedule: &[&InstalmentRecord], today: NaiveDate)
                     .min()
             })
     });
+    // Bricks does not say what a resold contract, or a royalty that ended, gave back.
+    let unknown_result =
+        loan.provider == Provider::Bricks && loan.capital_repaid_eur < loan.invested_eur;
     LoanSummary {
         // Unknown, not 0, when no payment of the loan was read: its interest is not established.
-        realized_eur: (loan.repaid && schedule.iter().any(|line| line.paid))
+        realized_eur: (loan.repaid && !unknown_result && schedule.iter().any(|line| line.paid))
             .then(|| loan.capital_repaid_eur + interest - loan.invested_eur),
         late: loan.late,
         late_since: late_since.flatten(),

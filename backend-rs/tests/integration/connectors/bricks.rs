@@ -411,3 +411,321 @@ async fn an_account_the_member_keeps_by_hand_is_left_alone_while_still_listed() 
     .await;
     check_kept_by_hand(BANK, URL, BASE, &sidecar, "bricks_property_p-1").await;
 }
+
+/// A bond of 1000 paying 12 % a year, 100 of it paid back, then a royalty bought 200.
+fn bond_details(invested: &str) -> Value {
+    json!({
+        "kind": "BOND", "investedOn": "2020-01-15", "investedEur": invested, "repaidEur": "100.00",
+        "ratePercent": "12", "maturityOn": "2099-02-28", "late": false,
+        "payments": [
+            { "date": "2020-02-10", "paid": true, "capitalEur": "0", "interestEur": "10.00" },
+            { "date": "2020-03-10", "paid": true, "capitalEur": "100.00", "interestEur": "10.00" },
+            { "date": "2099-01-31", "paid": false, "capitalEur": "0", "interestEur": "9.00" },
+            { "date": "2099-02-28", "paid": false, "capitalEur": "900.00", "interestEur": null }
+        ]
+    })
+}
+
+fn royalty_details(payments: Value) -> Value {
+    json!({
+        "kind": "ROYALTY", "investedOn": "2020-01-15", "investedEur": "200.00", "repaidEur": "0",
+        "ratePercent": null, "maturityOn": null, "late": false, "payments": payments
+    })
+}
+
+fn detailed(id: &str, refunded: bool, value: &str, details: Value) -> Value {
+    let mut contract = contract(id, refunded, value);
+    contract["details"] = details;
+    contract
+}
+
+/// Answers each portfolio in turn, the last one for good.
+async fn answer_in_turn(sidecar: &MockServer, portfolios: Vec<Value>) {
+    let last = portfolios.len() - 1;
+    for (i, body) in portfolios.into_iter().enumerate() {
+        let mock = Mock::given(method("POST"))
+            .and(path("/portfolio"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body));
+        if i < last {
+            mock.up_to_n_times(1).mount(sidecar).await;
+        } else {
+            mock.mount(sidecar).await;
+        }
+    }
+}
+
+async fn loans(
+    app: &picsou::testing::TestApp,
+    client: &picsou::testing::Client,
+    id: &str,
+) -> Vec<Value> {
+    let account = account_id(app, id).await;
+    let response = client
+        .get(&format!("/api/accounts/{account}/loans"))
+        .send()
+        .await;
+    assert_eq!(response.status, 200, "{}", response.text());
+    response.json().as_array().unwrap().clone()
+}
+
+async fn account_id(app: &picsou::testing::TestApp, external_id: &str) -> i64 {
+    picsou::db::query_scalar("SELECT id FROM account WHERE external_account_id = $1")
+        .bind(external_id)
+        .fetch_one(&app.state.db)
+        .await
+        .unwrap()
+}
+
+async fn invested(app: &picsou::testing::TestApp, external_id: &str) -> Decimal {
+    picsou::db::query_scalar(
+        "SELECT s.invested_amount FROM balance_snapshot s JOIN account a ON a.id = s.account_id \
+         WHERE a.external_account_id = $1",
+    )
+    .bind(external_id)
+    .fetch_one(&app.state.db)
+    .await
+    .unwrap()
+}
+
+async fn sync_again(app: &picsou::testing::TestApp, client: &picsou::testing::Client) {
+    // A loan is stale when its last read is older than the account's.
+    app.clock.advance(std::time::Duration::from_secs(60));
+    assert_eq!(client.post("/api/bricks/sync").send().await.status, 202);
+    settle(app).await;
+}
+
+#[tokio::test]
+async fn a_bond_shows_its_rate_its_interest_and_its_schedule() {
+    let sidecar = MockServer::start().await;
+    let bond = detailed("p-1", false, "900.00", bond_details("1000.00"));
+    answer(
+        &sidecar,
+        "/portfolio",
+        portfolio(vec![bond], "900.00", "0", "s"),
+    )
+    .await;
+    let app = app_with_sidecar(URL, &sidecar).await;
+    let (client, member_id) = admin(&app).await;
+    sync_stored(&app, &client, BANK, member_id, BASE).await;
+
+    let loan = loans(&app, &client, "bricks_property_p-1").await.remove(0);
+
+    assert_eq!(loan["provider"], "BRICKS");
+    assert_eq!(loan["product"], "OPERATION");
+    assert_eq!(loan["state"], "ONGOING");
+    for (field, expected) in [
+        ("ratePercent", 12.0),
+        ("investedEur", 1000.0),
+        ("capitalRepaidEur", 100.0),
+        ("remainingEur", 900.0),
+        ("interestEur", 20.0),
+        ("gainPercent", 2.0),
+    ] {
+        assert_eq!(loan[field].as_f64(), Some(expected), "{field}: {loan}");
+    }
+    assert_eq!(loan["nextDueOn"], "2099-01-31");
+    assert!(loan.get("ticker").is_none() && loan.get("netInterestEur").is_none());
+    let account = account_id(&app, "bricks_property_p-1").await;
+    let detail = client
+        .get(&format!("/api/accounts/{account}/loans/{}", loan["id"]))
+        .send()
+        .await
+        .json();
+    let last = &detail["instalments"][3];
+    assert_eq!(last["capitalEur"].as_f64(), Some(900.0));
+    assert!(
+        last.get("interestEur").is_none() && last.get("amountEur").is_none(),
+        "interest Bricks does not give is unknown, not 0: {last}"
+    );
+    // Capital paid back is no loss.
+    assert_eq!(invested(&app, "bricks_property_p-1").await, d("900"));
+}
+
+#[tokio::test]
+async fn a_royalty_costs_what_it_was_bought_for_whatever_it_is_worth() {
+    let sidecar = MockServer::start().await;
+    let paid =
+        json!([{ "date": "2020-02-10", "paid": true, "capitalEur": "0", "interestEur": "3.00" }]);
+    answer_in_turn(
+        &sidecar,
+        vec![
+            portfolio(
+                vec![detailed("p-1", false, "150.00", royalty_details(json!([])))],
+                "150.00",
+                "0",
+                "s1",
+            ),
+            // Nothing paid yet, read again: up to date, not stale.
+            portfolio(
+                vec![detailed("p-1", false, "150.00", royalty_details(json!([])))],
+                "150.00",
+                "0",
+                "s1b",
+            ),
+            portfolio(
+                vec![detailed("p-1", false, "250.00", royalty_details(paid))],
+                "250.00",
+                "0",
+                "s2",
+            ),
+            // Its details not read: the purchase price is still known.
+            portfolio(
+                vec![detailed("p-1", false, "260.00", Value::Null)],
+                "260.00",
+                "0",
+                "s3",
+            ),
+        ],
+    )
+    .await;
+    let app = app_with_sidecar(URL, &sidecar).await;
+    let (client, member_id) = admin(&app).await;
+
+    sync_stored(&app, &client, BANK, member_id, BASE).await;
+    let unpaid = loans(&app, &client, "bricks_property_p-1").await.remove(0);
+    assert_eq!(unpaid["product"], "ROYALTY");
+    assert_eq!(unpaid["remainingEur"].as_f64(), Some(0.0));
+    assert_eq!(invested(&app, "bricks_property_p-1").await, d("200"));
+
+    for (interest, stale) in [(0.0, false), (3.0, false), (3.0, true)] {
+        sync_again(&app, &client).await;
+        let loan = loans(&app, &client, "bricks_property_p-1").await.remove(0);
+        assert_eq!(loan["interestEur"].as_f64(), Some(interest));
+        assert_eq!(loan["stale"], stale);
+        assert_eq!(loan["state"], "ONGOING");
+        assert_eq!(invested(&app, "bricks_property_p-1").await, d("200"));
+    }
+    assert_eq!(balances(&app).await[0].2, d("260"));
+}
+
+#[tokio::test]
+async fn details_that_do_not_fit_the_contract_leave_its_value_alone() {
+    let sidecar = MockServer::start().await;
+    answer(
+        &sidecar,
+        "/portfolio",
+        portfolio(
+            vec![
+                detailed("p-1", false, "900.00", bond_details("1000.01")),
+                detailed("p-2", false, "50.00", json!({ "kind": "SHARE" })),
+            ],
+            "950.00",
+            "0",
+            "s",
+        ),
+    )
+    .await;
+    let app = app_with_sidecar(URL, &sidecar).await;
+    let (client, member_id) = admin(&app).await;
+
+    let status = sync_stored(&app, &client, BANK, member_id, BASE).await;
+
+    assert_eq!(status["syncStatus"], "SUCCESS", "{status}");
+    assert_eq!(balances(&app).await[0].2, d("900"));
+    for id in ["bricks_property_p-1", "bricks_property_p-2"] {
+        assert!(loans(&app, &client, id).await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_contract_that_ends_keeps_its_interest_and_owes_nothing_more() {
+    // Refunded with its details, refunded without them, and no longer listed.
+    let mut refunded = bond_details("1000.00");
+    refunded["repaidEur"] = json!("1000.00");
+    refunded["payments"].as_array_mut().unwrap().truncate(2);
+    let endings = [
+        (vec![detailed("p-1", true, "0", refunded)], Some(20.0)),
+        (vec![detailed("p-1", true, "0", Value::Null)], None),
+        (vec![], None),
+    ];
+    for (contracts, realized) in endings {
+        let sidecar = MockServer::start().await;
+        let bond = detailed("p-1", false, "900.00", bond_details("1000.00"));
+        answer_in_turn(
+            &sidecar,
+            vec![
+                portfolio(vec![bond], "900.00", "0", "s1"),
+                portfolio(contracts, "0", "0", "s2"),
+            ],
+        )
+        .await;
+        let app = app_with_sidecar(URL, &sidecar).await;
+        let (client, member_id) = admin(&app).await;
+        sync_stored(&app, &client, BANK, member_id, BASE).await;
+
+        sync_again(&app, &client).await;
+
+        let loan = loans(&app, &client, "bricks_property_p-1").await.remove(0);
+        assert_eq!(loan["state"], "FINISHED", "{loan}");
+        assert_eq!(loan["interestEur"].as_f64(), Some(20.0));
+        assert_eq!(loan["stale"], false);
+        assert!(loan.get("nextDueOn").is_none());
+        assert_eq!(
+            loan.get("realizedEur").and_then(Value::as_f64),
+            realized,
+            "what an unread ending gave back is unknown, not a loss"
+        );
+    }
+}
+
+fn operation(id: &str, kind: &str, about: Option<&str>, amount: &str) -> Value {
+    json!({ "id": id, "date": "2020-02-10", "kind": kind, "about": about, "amountEur": amount })
+}
+
+#[tokio::test]
+async fn the_wallets_operations_are_imported_once_when_they_add_up_to_it() {
+    let sidecar = MockServer::start().await;
+    let mut first = portfolio(vec![], "0", "63.00", "s1");
+    first["operations"] = json!([
+        operation("o-1", "topup_card", None, "100.00"),
+        operation(
+            "o-2",
+            "primary_purchase_with_refund",
+            Some("Projet A"),
+            "-50.00"
+        ),
+        operation("o-3:p-1", "recurring_revenue", Some("Projet A"), "20.00"),
+        operation("o-4", "withholding_tax", None, "-7.00"),
+    ]);
+    let mut second = first.clone();
+    second["walletEur"] = json!("64.00");
+    second["operations"]
+        .as_array_mut()
+        .unwrap()
+        .push(operation("o-5", "a_new_kind", None, "1.00"));
+    // It does not add up: nothing of it is imported, the balance is.
+    let mut third = second.clone();
+    third["walletEur"] = json!("70.00");
+    third["operations"]
+        .as_array_mut()
+        .unwrap()
+        .push(operation("o-6", "topup_card", None, "5.00"));
+    answer_in_turn(&sidecar, vec![first, second, third]).await;
+    let app = app_with_sidecar(URL, &sidecar).await;
+    let (client, member_id) = admin(&app).await;
+    sync_stored(&app, &client, BANK, member_id, BASE).await;
+    sync_again(&app, &client).await;
+    sync_again(&app, &client).await;
+
+    let rows: Vec<(String, Decimal, Option<String>)> = picsou::db::query_as(
+        "SELECT t.description, t.amount, c.slug FROM transaction t \
+         LEFT JOIN category c ON c.id = t.category_id ORDER BY t.external_id",
+    )
+    .fetch_all(&app.state.db)
+    .await
+    .unwrap();
+
+    let labels: Vec<(&str, Decimal)> = rows.iter().map(|r| (r.0.as_str(), r.1)).collect();
+    assert_eq!(
+        labels,
+        [
+            ("Dépôt par carte", d("100")),
+            ("Achat de briques : Projet A", d("-50")),
+            ("Intérêts : Projet A", d("20")),
+            ("Prélèvements fiscaux et sociaux", d("-7")),
+            ("a new kind", d("1")),
+        ]
+    );
+    assert_eq!(rows[2].2.as_deref(), Some("revenus-capital"));
+    assert_eq!(balances(&app).await[0].2, d("70"));
+}

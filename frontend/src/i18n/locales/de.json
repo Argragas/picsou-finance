@@ -2534,7 +2534,7 @@
       "clearSession": "Trennen",
       "noSession": "Keine aktive Sitzung",
       "sessionActive": "Sitzung aktiv",
-      "scope": "Synchronisiert Deine Bricks-Verträge (ein Konto pro Vertrag, in Höhe des noch investierten Kapitals) und Dein Wallet-Guthaben. Zinsen und Tilgungspläne werden nicht importiert. Picsou speichert Dein Passwort nicht. Zu den geplanten Zeiten aktualisiert Picsou diese Daten, solange die Sitzung gültig ist. Läuft sie ab, melde Dich erneut an.",
+      "scope": "Synchronisiert Deine Bricks-Verträge (ein Konto pro Vertrag, mit Zinssatz, Zinsen und Tilgungsplan), Dein Wallet-Guthaben und dessen Buchungen. Du meldest Dich bei Bricks mit Google an? Lege zuerst auf bricks.co über den Link für ein vergessenes Passwort ein Passwort fest. Picsou speichert Dein Passwort nicht. Zu den geplanten Zeiten aktualisiert Picsou diese Daten, solange die Sitzung gültig ist. Läuft sie ab, melde Dich erneut an.",
       "errors": {
         "tooManyAttempts": "Zu viele Versuche. Bitte warte etwas.",
         "invalidCredentials": "E-Mail-Adresse oder Passwort von Bricks ist falsch.",
@@ -4024,7 +4024,8 @@
     },
     "product": {
       "OPERATION": "Projekt",
-      "RENTAL": "Vermietung"
+      "RENTAL": "Vermietung",
+      "ROYALTY": "Umsatzbeteiligung"
     },
     "state": {
       "COLLECTING": "In Finanzierung",

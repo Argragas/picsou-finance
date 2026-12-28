@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { isCapitalizedInterest, isPosition, isZeroInstalment, knownAmount, loanLogoUrl, loanState, platformName } from './loan-display'
 
 describe('loan display', () => {
-  it("shows La Première Brique's mark on its loans, and nothing bundled for another platform", () => {
+  it("shows a platform's mark on its loans, and nothing bundled for an unknown one", () => {
     expect(loanLogoUrl({ provider: 'PREMIERE_BRIQUE' })).toBe('/providers/la-premiere-brique.svg')
-    expect(loanLogoUrl({ provider: 'BRICKS' })).toBeNull()
+    expect(loanLogoUrl({ provider: 'BRICKS' })).toBe('/providers/bricks.svg')
+    expect(loanLogoUrl({ provider: 'UNKNOWN' })).toBeNull()
   })
 
   it('counts as capitalised interest only a past unpaid line whose every amount is 0', () => {

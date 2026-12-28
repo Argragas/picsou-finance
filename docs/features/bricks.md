@@ -30,10 +30,14 @@ endpoints the app calls, as same-origin-with-credentials `fetch`es:
    one `/investor/portfolio/properties/{id}` per ongoing contract,
    `/investor/portfolio/wealth/home-metrics` and `/customers/balances`. It answers every contract
    (refunded ones at 0), the contracts' total and the wallet in euros, with the refreshed
-   `sessionState`. One browser runs at a time: a portfolio read took about 980 MiB and
+   `sessionState`. With what is left of its time it reads the refunded contracts' details and
+   `/wallet-transactions`, five operations a page (`cursor` is how many were read). One browser runs at a time: a portfolio read took about 980 MiB and
    other sites up to 1.8 GiB of the container's 2 GiB, so a second call while one runs (a
    login waiting for its code included) gets `UPSTREAM_UNAVAILABLE`. The reads after the page opens get 60 seconds in all, inside the
    backend's 150, or answer `UPSTREAM_UNAVAILABLE`.
+
+A member who signs in to Bricks with Google has no password: they set one with Bricks' forgotten
+password link, which works beside the Google sign-in.
 
 A session lived 30 days on the account this was verified against (better-auth `expiresAt`).
 
@@ -57,6 +61,30 @@ Each sync writes, under the provider `Bricks`:
 - one `CHECKING` account, `bricks_wallet`, at the wallet's `totalBalance`. Interest and refunds land
   there.
 
+### What a contract pays
+
+Each contract's account holds one `crowdfunding_loan` (provider `BRICKS`), shown by the screen of the
+other crowdfunding platforms (rate, interest received, coming instalments, repayments by month). It
+has no line (`account_holding`): the account is the contract.
+
+- A bond or a loan (`contractType` `obligation`, product `OPERATION`): the amount invested is the sum
+  of `principalRepayments`, the capital repaid that of the past ones, and what is left must be
+  `investedCurrentValue`. `interestRate` is a yearly percentage. `pastRevenues` is the interest paid,
+  before tax. Bricks gives the interest of the next month only (`nextRevenue`): a later instalment
+  shows its capital, its interest unknown. Due dates are months, stored as the month's last day.
+- A royalty (product `ROYALTY`): a share of the project's revenue, without rate, schedule or capital
+  owed. It costs what its bricks were bought for (`transactions`), which is the account's invested
+  amount, while its value follows the brick price.
+- Late means past its term (`contractOverrunMonths`) or `repayment-default`. Neither was seen live.
+
+The wallet's operations become transactions of `bricks_wallet`, each project's interest on its own
+line and the withholding tax apart. A declined operation is skipped; a cancelled purchase is kept, as
+its refund is an operation of its own.
+
+Both are read apart from the balances. Details whose figures do not add up are left out for that
+contract (the stored ones stay, marked with their date), and the operations are left out whole unless
+they add up to `totalBalance`. The sidecar logs how many were left out.
+
 The backend repeats the sidecar's checks (EUR only, `snapshotComplete`, amounts in whole cents, the
 contracts adding up to `contractsTotalEur`) and writes nothing when one fails. The refreshed
 `sessionState` the sidecar returns replaces the stored one in the same transaction as the accounts.
@@ -67,13 +95,14 @@ contracts adding up to `contractsTotalEur`) and writes nothing when one fails. T
 code leaves the code form open (`otpRetryable`), as the sidecar keeps the attempt. The accounts and
 the panel wear Bricks' four tiles, taken from the wordmark in bricks.co's header.
 
-Not imported yet: the wallet's history, and each contract's rate, interest and repayment schedule.
+Not imported: the interest net of tax, which Bricks gives as a total and not per payment.
 
 ### Key files
 
 - `services/bricks-auth/main.py` — endpoints, browser plumbing, request guard
 - `services/bricks-auth/portfolio_parser.py` — pure checks and cents-to-euros conversion
 - `backend-rs/src/connectors/bricks/mod.rs` — routes, sync strategy, account writes
+- `backend-rs/src/connectors/bricks/{details,wallet}.rs` — a contract's loan, the wallet's transactions
 - `frontend/src/components/sync/BricksPanel.tsx`, `frontend/src/features/sync/{api,providers}.ts` — sign-in
   panel and its API
 - `backend-rs/migrations/V172__bricks_sidecar_session.sql`,
@@ -89,9 +118,15 @@ Not imported yet: the wallet's history, and each contract's rate, interest and r
 | Camoufox, headful | Headless Chromium's sign-in POST was intermittently answered with Cloudflare's challenge | Chromium with the `corum-auth` settings |
 | Calling better-auth from the page | Same TLS session and cookies as the app, no dependency on its markup | Filling the login form |
 | Reconcile to the cent | The contracts must add up to `portfolioCurrentValue` and to the list's `total.value`, or nothing is written (`PORTFOLIO_INCOMPLETE`) | Writing whatever the list holds |
+| One account per contract, its loan inside | Bricks lists few contracts and each has its own value; a royalty's gain or loss needs its own invested amount | One account with a line per loan, as [La Première Brique](../decisions/2026-12-14-premiere-brique-one-account.md) |
 
 ## Gotchas / Pitfalls
 
+- `hasBeenInDelayOrDefaultOnce` stays set on a contract that pays again: it is not a late flag.
+- A contract that ends without readable details (a royalty, a resale) is closed: its interest stays,
+  nothing more is due, and its result is unknown rather than a loss.
+- `principalRepayments` and `currentValue` in `property` are easy to mix up: the first is the member's
+  share, the second the whole project's.
 - Cloudflare's challenge has no CORS header: the page only sees "Failed to fetch". `_call` watches the
   response in Playwright and answers `CAPTCHA_BLOCKED` when it carries `cf-mitigated: challenge`.
 - Only Bricks saying there is no session expires one: `get-session` answering 200 `null` or 401 is

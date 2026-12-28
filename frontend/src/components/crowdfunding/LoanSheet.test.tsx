@@ -63,6 +63,18 @@ describe('LoanSheet', () => {
     vi.useRealTimers()
   })
 
+  it('shows a royalty at its cost, without a capital curve', () => {
+    loan = { ...DETAIL, provider: 'BRICKS', product: 'ROYALTY', late: false, ratePercent: undefined, maturityOn: undefined,
+      investedEur: 200, capitalRepaidEur: 0, remainingEur: 0, instalments: [{ ...DETAIL.instalments[0], amountEur: 55, capitalEur: 0 }] }
+    render(<LoanSheet accountId={3} loanId={12} open onClose={vi.fn()} />)
+
+    expect(screen.getByText('crowdfunding.product.ROYALTY · Bricks')).toBeInTheDocument()
+    expect(screen.queryByText('crowdfunding.remaining')).not.toBeInTheDocument()
+    expect(screen.getAllByText(/200\.00/).length).toBeGreaterThan(1)
+    expect(screen.getByTestId('repayments-chart')).toBeInTheDocument()
+    expect(screen.queryByText('crowdfunding.sheet.capitalCurve')).not.toBeInTheDocument()
+  })
+
   it('shows the loan terms, its figures, the capital curve and the whole schedule', () => {
     loan = DETAIL
     render(<LoanSheet accountId={3} loanId={12} open onClose={vi.fn()} />)

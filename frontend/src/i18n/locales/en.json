@@ -2856,7 +2856,7 @@
       "clearSession": "Disconnect",
       "noSession": "No active session",
       "sessionActive": "Session active",
-      "scope": "Syncs your Bricks contracts (one account per contract, at the capital still invested) and your wallet balance. Interest and repayment schedules are not imported. Picsou does not store your password. Scheduled syncs update this data while your session is valid. When it expires, sign in again.",
+      "scope": "Syncs your Bricks contracts (one account per contract, with its rate, interest and repayment schedule), your wallet balance and its operations. Do you sign in to Bricks with Google? First set a password on bricks.co with its forgotten password link. Picsou does not store your password. Scheduled syncs update this data while your session is valid. When it expires, sign in again.",
       "errors": {
         "tooManyAttempts": "Too many attempts. Please wait.",
         "invalidCredentials": "Incorrect Bricks email address or password.",
@@ -4483,7 +4483,8 @@
     },
     "product": {
       "OPERATION": "Operation",
-      "RENTAL": "Rental"
+      "RENTAL": "Rental",
+      "ROYALTY": "Royalties"
     },
     "state": {
       "COLLECTING": "Collecting",

@@ -2,7 +2,11 @@
 //! `bricks-auth` sidecar keeps the browser state as the session; each sync reads every
 //! crowdfunding contract (one CROWDFUNDING account each) and the wallet (one CHECKING account),
 //! and stores the refreshed browser state. Fail closed: nothing is written unless the contracts
-//! add up to Bricks' own total.
+//! add up to Bricks' own total. What a contract pays (`details`) and the wallet's operations
+//! (`wallet`) are left out alone when they cannot be read: the balances are written without them.
+
+mod details;
+mod wallet;
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -20,6 +24,8 @@ use rust_decimal::Decimal;
 use serde::Deserialize;
 use serde_json::json;
 
+use self::details::Details;
+use self::wallet::Operation;
 use super::sidecar::flow::{self, Login};
 use super::sidecar::portfolio::{self, PortfolioAccount};
 use super::sidecar::template::error;
@@ -35,6 +41,7 @@ use crate::http::client_ip::ClientIp;
 use crate::http::json::{Errors, Json, Validate};
 use crate::http::rate_limit::policies;
 use crate::ledger::accounts;
+use crate::ledger::crowdfunding_loans;
 use crate::ledger::members;
 use crate::ledger::model::AccountType;
 use crate::ledger::providers::BRICKS as PROVIDER;
@@ -210,6 +217,8 @@ struct RawContract {
     name: Option<String>,
     refunded: Option<bool>,
     value_eur: Option<Decimal>,
+    /// Decoded apart: details this backend cannot read must not refuse the contract's value.
+    details: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -221,6 +230,7 @@ struct RawPortfolio {
     wallet_eur: Option<Decimal>,
     #[serde(default)]
     snapshot_complete: bool,
+    operations: Option<serde_json::Value>,
     session_state: Option<String>,
 }
 
@@ -230,10 +240,12 @@ struct Contract {
     name: String,
     refunded: bool,
     value_eur: Decimal,
+    details: Option<Details>,
 }
 
 pub struct Prepared {
     contracts: Vec<Contract>,
+    operations: Option<Vec<Operation>>,
     wallet_eur: Decimal,
     session_state: String,
 }
@@ -306,6 +318,9 @@ fn prepare(raw: RawPortfolio) -> Result<Prepared, SyncError> {
             name: limit(raw.name.as_deref(), MAX_NAME_LENGTH, "Bricks"),
             refunded,
             value_eur,
+            details: raw
+                .details
+                .and_then(|details| details::accept(details, refunded, value_eur)),
         });
     }
     let total = amount(raw.contracts_total_eur)?;
@@ -315,9 +330,13 @@ fn prepare(raw: RawPortfolio) -> Result<Prepared, SyncError> {
             "Bricks contracts do not add up to the portfolio total",
         ));
     }
+    let wallet_eur = amount(raw.wallet_eur)?;
     Ok(Prepared {
         contracts,
-        wallet_eur: amount(raw.wallet_eur)?,
+        operations: raw
+            .operations
+            .and_then(|operations| wallet::accept(operations, wallet_eur)),
+        wallet_eur,
         session_state,
     })
 }
@@ -357,6 +376,16 @@ impl SyncStrategy for Strategy {
             return Err(AppError::NotFound("Family member not found".to_owned()).into());
         }
         for contract in &prepared.contracts {
+            let existing = accounts::find_by_external_id_and_member(
+                &mut *conn,
+                &contract.external_id,
+                job.member_id,
+            )
+            .await?;
+            // A contract refunded before the first sync would only add an empty account.
+            if contract.refunded && existing.is_none() {
+                continue;
+            }
             let account = PortfolioAccount {
                 external_id: &contract.external_id,
                 name: &contract.name,
@@ -365,22 +394,13 @@ impl SyncStrategy for Strategy {
                 color: ACCOUNT_COLOR,
                 balance_eur: contract.value_eur,
                 cash_balance: None,
-                // Bricks values a contract at the capital still invested; interest goes to the wallet.
-                invested_eur: contract.value_eur,
+                invested_eur: details::invested(conn, contract, existing.as_ref()).await?,
             };
-            // A contract refunded before the first sync would only add an empty account.
-            if contract.refunded
-                && accounts::find_by_external_id_and_member(
-                    &mut *conn,
-                    &contract.external_id,
-                    job.member_id,
-                )
-                .await?
-                .is_none()
-            {
-                continue;
+            let saved =
+                portfolio::write(state, conn, job.member_id, &account, &[], synced_at).await?;
+            if let Some(saved) = saved {
+                details::write(conn, saved.id, contract, synced_at).await?;
             }
-            portfolio::write(state, conn, job.member_id, &account, &[], synced_at).await?;
         }
         // The snapshot is complete and reconciled, so a contract it no longer lists is no longer held.
         let listed: HashSet<&str> = prepared
@@ -413,7 +433,11 @@ impl SyncStrategy for Strategy {
                 cash_balance: None,
                 invested_eur: Decimal::ZERO,
             };
-            portfolio::write(state, conn, job.member_id, &account, &[], synced_at).await?;
+            let saved =
+                portfolio::write(state, conn, job.member_id, &account, &[], synced_at).await?;
+            if let Some(saved) = saved {
+                crowdfunding_loans::close(conn, saved.id, synced_at).await?;
+            }
         }
         let wallet = PortfolioAccount {
             external_id: WALLET_ID,
@@ -425,14 +449,29 @@ impl SyncStrategy for Strategy {
             cash_balance: None,
             invested_eur: prepared.wallet_eur,
         };
-        portfolio::write(state, conn, job.member_id, &wallet, &[], synced_at).await?;
+        let saved = portfolio::write(state, conn, job.member_id, &wallet, &[], synced_at).await?;
+        if let (Some(account), Some(operations)) = (saved, &prepared.operations) {
+            wallet::import(state, conn, &account, operations).await?;
+        }
         // Bricks may rotate its session cookie on every visit; the template saves the row.
         session.update_session_state(state.crypto.encrypt(&prepared.session_state)?, synced_at);
         Ok(())
     }
 
     fn describe(&self, prepared: &Prepared) -> String {
-        format!("contracts={}", prepared.contracts.len())
+        format!(
+            "contracts={}; without details={}; operations={}",
+            prepared.contracts.len(),
+            prepared
+                .contracts
+                .iter()
+                .filter(|c| c.details.is_none())
+                .count(),
+            prepared
+                .operations
+                .as_ref()
+                .map_or_else(|| "not imported".to_owned(), |o| o.len().to_string())
+        )
     }
 }
 
@@ -477,6 +516,7 @@ mod tests {
                 name: "Résidence A".to_owned(),
                 refunded: false,
                 value_eur: Decimal::new(45_000, 2),
+                details: None,
             }
         );
         assert!(prepared.contracts[1].refunded);

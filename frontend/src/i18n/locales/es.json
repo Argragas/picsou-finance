@@ -2534,7 +2534,7 @@
       "clearSession": "Desconectar",
       "noSession": "Ninguna sesión activa",
       "sessionActive": "Sesión activa",
-      "scope": "Sincroniza tus contratos de Bricks (una cuenta por contrato, por el capital aún invertido) y el saldo de tu monedero. Los intereses y los calendarios de reembolso no se importan. Picsou no guarda tu contraseña. A las horas programadas, Picsou actualiza estos datos mientras la sesión sea válida. Si caduca, vuelve a iniciar sesión.",
+      "scope": "Sincroniza tus contratos de Bricks (una cuenta por contrato, con su tipo, sus intereses y su calendario de reembolso), el saldo y las operaciones de tu monedero. ¿Entras en Bricks con Google? Crea antes una contraseña en bricks.co con el enlace de contraseña olvidada. Picsou no guarda tu contraseña. A las horas programadas, Picsou actualiza estos datos mientras la sesión sea válida. Si caduca, vuelve a iniciar sesión.",
       "errors": {
         "tooManyAttempts": "Demasiados intentos. Espera un momento.",
         "invalidCredentials": "Correo electrónico o contraseña de Bricks incorrectos.",
@@ -4024,7 +4024,8 @@
     },
     "product": {
       "OPERATION": "Operación",
-      "RENTAL": "Alquiler"
+      "RENTAL": "Alquiler",
+      "ROYALTY": "Regalías"
     },
     "state": {
       "COLLECTING": "En financiación",

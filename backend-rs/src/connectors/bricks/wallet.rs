@@ -1,0 +1,93 @@
+//! The wallet's operations as transactions, which add up to its balance.
+
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
+use serde::Deserialize;
+
+use crate::AppState;
+use crate::db::DbHandle;
+use crate::ledger::categorize;
+use crate::ledger::model::Account;
+use crate::ledger::sidecar::SidecarTransaction;
+use crate::ledger::sidecar_import::{self, SidecarProvider};
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Operation {
+    /// Bricks' id, with the contract's for a revenue shared between several.
+    id: String,
+    date: NaiveDate,
+    kind: String,
+    /// The project it is about, when there is one.
+    about: Option<String>,
+    amount_eur: Decimal,
+}
+
+/// The operations when they add up to the wallet, None (no transaction is written) otherwise.
+pub(super) fn accept(raw: serde_json::Value, wallet_eur: Decimal) -> Option<Vec<Operation>> {
+    let operations: Vec<Operation> = serde_json::from_value(raw).ok()?;
+    (operations.iter().map(|o| o.amount_eur).sum::<Decimal>() == wallet_eur).then_some(operations)
+}
+
+/// The label of an operation's kind, and what `sidecar_import` makes of it; one never seen keeps
+/// Bricks' word and is left to the member's rules.
+fn describe(kind: &str) -> (String, Option<&'static str>) {
+    let (label, hint) = match kind {
+        "recurring_revenue" => ("Intérêts", "INCOME"),
+        "refer_legacy" => ("Parrainage", "INCOME"),
+        "withholding_tax" => ("Prélèvements fiscaux et sociaux", "TAX"),
+        "topup_card" => ("Dépôt par carte", "TRANSFER"),
+        "withdrawal" => ("Retrait", "TRANSFER"),
+        "primary_purchase_with_refund" => ("Achat de briques", "LOAN"),
+        "primary_purchase_refund" => ("Achat de briques annulé", "LOAN"),
+        "obligation_principal_repayment_partial" => ("Capital remboursé", "LOAN"),
+        "company_investment" => ("Investissement dans Bricks", "LOAN"),
+        "refund_partial_company_investment" => {
+            ("Investissement dans Bricks, remboursement partiel", "LOAN")
+        }
+        "adjustment" => return ("Ajustement".to_owned(), None),
+        other => return (other.replace('_', " "), None),
+    };
+    (label.to_owned(), Some(hint))
+}
+
+fn transaction(operation: &Operation) -> SidecarTransaction {
+    let (label, kind) = describe(&operation.kind);
+    SidecarTransaction {
+        external_id: Some(operation.id.clone()),
+        date: Some(operation.date),
+        description: Some(match &operation.about {
+            Some(about) => format!("{label} : {about}"),
+            None => label,
+        }),
+        amount: Some(operation.amount_eur),
+        kind: kind.map(str::to_owned),
+        ..Default::default()
+    }
+}
+
+/// The operations not stored yet, as transactions of the wallet.
+pub(super) async fn import(
+    state: &AppState,
+    conn: &mut DbHandle<'_>,
+    account: &Account,
+    operations: &[Operation],
+) -> sqlx::Result<()> {
+    let rows: Vec<SidecarTransaction> = operations
+        .iter()
+        .filter(|o| !o.amount_eur.is_zero())
+        .map(transaction)
+        .collect();
+    let now = state.clock.now();
+    let knowledge_base = state.ledger.knowledge_base_on(&mut *conn).await?;
+    let context =
+        categorize::load_context_on(&mut *conn, knowledge_base, account.member_id, now).await?;
+    let inserted =
+        sidecar_import::import(conn, account, &rows, &context, SidecarProvider::Bricks, now)
+            .await?;
+    tracing::info!(
+        "Bricks imported {inserted} wallet transactions (account={})",
+        account.id
+    );
+    Ok(())
+}
