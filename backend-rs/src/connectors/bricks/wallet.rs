@@ -46,6 +46,10 @@ fn describe(kind: &str) -> (String, Option<&'static str>) {
             ("Investissement dans Bricks, remboursement partiel", "LOAN")
         }
         "adjustment" => return ("Ajustement".to_owned(), None),
+        // The other kinds of a family seen: a whole repayment, another way to top up.
+        k if k.starts_with("obligation_principal_repayment") => ("Capital remboursé", "LOAN"),
+        k if k.starts_with("primary_purchase") => ("Achat de briques", "LOAN"),
+        k if k.starts_with("topup") => ("Dépôt", "TRANSFER"),
         other => return (other.replace('_', " "), None),
     };
     (label.to_owned(), Some(hint))
@@ -90,4 +94,30 @@ pub(super) async fn import(
         account.id
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::describe;
+
+    #[test]
+    fn a_kind_never_seen_takes_its_familys_meaning_or_none() {
+        for (kind, label, hint) in [
+            (
+                "obligation_principal_repayment_partial",
+                "Capital remboursé",
+                Some("LOAN"),
+            ),
+            (
+                "obligation_principal_repayment_total",
+                "Capital remboursé",
+                Some("LOAN"),
+            ),
+            ("primary_purchase", "Achat de briques", Some("LOAN")),
+            ("topup_transfer", "Dépôt", Some("TRANSFER")),
+            ("a_new_kind", "a new kind", None),
+        ] {
+            assert_eq!(describe(kind), (label.to_owned(), hint), "{kind}");
+        }
+    }
 }
