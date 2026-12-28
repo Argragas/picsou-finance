@@ -367,6 +367,90 @@ async fn the_money_of_the_card_is_a_current_account_with_the_cash_movements() {
     }
 }
 
+/// The portfolio with a total of `total` euros, 1000 of them outside the card.
+async fn total(t: &T212, total: i64) {
+    let mut answer = summary("EUR", 900);
+    answer["totalValue"] = json!(total);
+    t.on(SUMMARY, ok(answer)).await;
+    t.on(POSITIONS, ok(positions())).await;
+}
+
+#[tokio::test]
+async fn a_deleted_card_account_keeps_its_movements() {
+    let t = T212::start().await;
+    total(&t, 1060).await;
+    t.history().await;
+    t.connect().await;
+    t.settled().await;
+    let (.., movements) = card(&t).await.expect("the card's account");
+    assert_eq!(movements.len(), 3);
+    let id: i64 = picsou::db::query_scalar(
+        "SELECT id FROM account WHERE external_account_id = 't212_1000001-card'",
+    )
+    .fetch_one(&t.app.state.db)
+    .await
+    .unwrap();
+    let deleted = t.client.delete(&format!("/api/accounts/{id}")).send().await;
+    assert!(deleted.status.is_success(), "{}", deleted.text());
+
+    // Whatever the card holds, its movements are not booked on the other account meanwhile.
+    for left in [1060, 1000] {
+        t.server.reset().await;
+        total(&t, left).await;
+        t.history().await;
+        assert_eq!(t.sync().await.status, StatusCode::NO_CONTENT);
+        assert_eq!(t.settled().await["historyStatus"], "COMPLETE");
+        assert!(card(&t).await.is_none());
+        assert_eq!(t.ids().await, ["div-d1", "fill-1"]);
+    }
+
+    let restored = t
+        .client
+        .post(&format!("/api/accounts/{id}/restore"))
+        .send()
+        .await;
+    assert!(restored.status.is_success(), "{}", restored.text());
+    // The next sync brings the movements missed while it was deleted.
+    t.server.reset().await;
+    total(&t, 1000).await;
+    t.on(MOVEMENTS, page(json!([movement("m4", "DEPOSIT", 20)])))
+        .await;
+    t.history().await;
+    assert_eq!(t.sync().await.status, StatusCode::NO_CONTENT);
+    t.settled().await;
+    let (.., rows) = card(&t).await.expect("the card's account");
+    assert_eq!(rows.len(), 4);
+    assert_eq!(t.ids().await, ["div-d1", "fill-1"]);
+}
+
+#[tokio::test]
+async fn a_fee_moved_to_the_card_counts_in_the_budget() {
+    let t = T212::start().await;
+    let neutral = || async {
+        picsou::db::query_scalar::<bool>(
+            "SELECT budget_neutral FROM transaction WHERE external_id = 'tx-f1'",
+        )
+        .fetch_one(&t.app.state.db)
+        .await
+        .unwrap()
+    };
+    // Paid from what is invested while there is no card, from a current account after.
+    for (left, expected) in [(1000, true), (1060, false)] {
+        t.server.reset().await;
+        total(&t, left).await;
+        t.on(MOVEMENTS, page(json!([movement("f1", "FEE", 2)])))
+            .await;
+        t.history().await;
+        if expected {
+            t.connect().await;
+        } else {
+            assert_eq!(t.sync().await.status, StatusCode::NO_CONTENT);
+        }
+        assert_eq!(t.settled().await["historyStatus"], "COMPLETE");
+        assert_eq!(neutral().await, expected);
+    }
+}
+
 #[tokio::test]
 async fn another_member_sees_neither_the_connection_nor_the_account() {
     let t = T212::start().await;

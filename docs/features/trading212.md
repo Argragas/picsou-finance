@@ -67,7 +67,8 @@ external id is `t212_<account id>`; the money of the card is a second account (s
 - **The money set aside for the card has no field of its own**: only the total counts it. From one euro up it opens
   a `CHECKING` account, `t212_<account id>-card`, which then stays, even empty. All the cash movements (`tx-…`)
   are its operations, those imported before are moved to it, and the securities account keeps the orders and the
-  dividends. The API lists no transfer between the two.
+  dividends. The API lists no transfer between the two. Deleted by the member, it still owns the movements:
+  none is stored meanwhile, and the sync after its restoration brings them.
 - **A payment by card is a `WITHDRAW`**: a date and an amount, without the merchant. A real withdrawal looks the
   same; it is paired as a transfer when it reached another account of the member.
 - **No past curve**: the balance history starts on the day of the connection.

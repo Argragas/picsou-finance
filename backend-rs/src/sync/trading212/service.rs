@@ -14,8 +14,9 @@ use crate::AppState;
 use crate::connectors::snapshot::{self, SnapshotAccount, Target};
 use crate::db::{self, AsDbHandle, DbExec, DbFromRow, DbHandle};
 use crate::error::{AppError, AppResult};
+use crate::ledger::model::Account;
 use crate::ledger::sidecar::{SourceSyncResult, SyncStatus};
-use crate::ledger::{accounts, members, transfers};
+use crate::ledger::{accounts, members, transactions, transfers};
 
 const STATUS_ERROR: &str = "ERROR";
 const STATUS_REAUTH_REQUIRED: &str = "REAUTH_REQUIRED";
@@ -192,15 +193,22 @@ async fn try_sync(state: &AppState, connection: &Connection, member_id: i64) -> 
 
 async fn read_accounts(state: &AppState, keys: &Keys, member_id: i64) -> AppResult<Accounts> {
     let (summary, positions) = client::portfolio(state, keys).await?;
-    let card = stored_id(&state.db, member_id, &mapping::card_id(&summary)).await?;
-    mapping::accounts(&summary, &positions, card.is_some())
+    let card = mapping::card_id(&summary);
+    // One the member deleted still owns the cash movements: booked on the securities account, they
+    // would count twice once it is restored. The sync that follows brings those it missed.
+    let has_card = stored(&state.db, member_id, &card).await?.is_some()
+        || accounts::exists_soft_deleted_by_external_id(&state.db, &external_id(&card), member_id)
+            .await?;
+    mapping::accounts(&summary, &positions, has_card)
+}
+
+fn external_id(id: &str) -> String {
+    format!("{EXTERNAL_ID_PREFIX}{id}")
 }
 
 /// The account stored under an id of the snapshot.
-async fn stored_id(db: impl DbExec<'_>, member_id: i64, id: &str) -> sqlx::Result<Option<i64>> {
-    let external_id = format!("{EXTERNAL_ID_PREFIX}{id}");
-    let found = accounts::find_by_external_id_and_member(db, &external_id, member_id).await?;
-    Ok(found.map(|account| account.id))
+async fn stored(db: impl DbExec<'_>, member_id: i64, id: &str) -> sqlx::Result<Option<Account>> {
+    accounts::find_by_external_id_and_member(db, &external_id(id), member_id).await
 }
 
 /// The balances, without operations.
@@ -228,8 +236,8 @@ async fn move_to_card(
     let Some(card) = &accounts.card else {
         return Ok(());
     };
-    let from = stored_id(&mut *conn, member_id, &accounts.securities.id).await?;
-    let to = stored_id(&mut *conn, member_id, &card.id).await?;
+    let from = stored(&mut *conn, member_id, &accounts.securities.id).await?;
+    let to = stored(&mut *conn, member_id, &card.id).await?;
     let Some((from, to)) = from.zip(to) else {
         return Ok(());
     };
@@ -239,13 +247,14 @@ async fn move_to_card(
            AND external_id NOT IN (SELECT known.external_id FROM transaction known \
              WHERE known.account_id = $1 AND known.external_id IS NOT NULL)",
     )
-    .bind(to)
+    .bind(to.id)
     .bind(now)
-    .bind(from)
+    .bind(from.id)
     .bind(format!("{}-%", mapping::MOVEMENT))
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
-    Ok(())
+    // A fee paid from what is invested is no spending, one paid from a current account is.
+    transactions::set_synced_charges_neutral(conn, to.id, to.account_type.is_investment()).await
 }
 
 /// The member, then the connection, as an account deletion takes them. Refused when the key was
