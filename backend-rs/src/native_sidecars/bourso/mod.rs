@@ -56,6 +56,16 @@ pub const APP_VALIDATION_TIMEOUT_SECONDS: u64 = 120;
 pub const APP_VALIDATION_POLL_SECONDS: u64 = 2;
 pub const REQUEST_TIMEOUT_SECONDS: u64 = 30;
 pub const MAX_MOVEMENT_PAGES: usize = 20;
+/// The operations every sync reads.
+const RECENT_DAYS: i64 = 90;
+const OLDER_YEARS: i64 = 5;
+/// The answers that say no for good: an outage, a rate limit or a session that ended is asked again.
+const PERIOD_REFUSED: [&str; 4] = [
+    "Movements HTTP 400",
+    "Movements HTTP 403",
+    "Movements HTTP 404",
+    "Movements HTTP 422",
+];
 pub const ACCOUNTS_HISTORY_DEADLINE_SECONDS: u64 = 60;
 pub const MAX_PENDING: usize = 16;
 const MAX_REDIRECTS: usize = 10;
@@ -138,11 +148,13 @@ impl Default for BoursoConfig {
 }
 
 impl BoursoConfig {
-    /// Build a test configuration pointing at a custom base URL (e.g. a `wiremock::MockServer`).
+    /// The configuration for a base URL: the bank's, or a test server's.
     pub fn with_base_url(base_url: impl Into<String>) -> Self {
         let base_url = base_url.into().trim_end_matches('/').to_owned();
         let bootstrap_cookie_domain = Url::parse(&base_url)
             .ok()
+            // The bank's own cookie covers all its hosts.
+            .filter(|_| base_url != DEFAULT_BASE_URL)
             .and_then(|u| u.host_str().map(str::to_owned))
             .unwrap_or_else(|| DEFAULT_COOKIE_DOMAIN.to_owned());
         Self {
@@ -185,6 +197,9 @@ pub struct AccountPayload {
     pub transactions: Vec<MovementTransaction>,
     pub transaction_warning: Option<String>,
     pub snapshot_complete: bool,
+    /// The older operations were asked, and the bank has none left.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub older_history_read: bool,
 }
 
 /// An account the dashboard lists that this sync neither imports nor refreshes: a kind and a
@@ -280,6 +295,7 @@ struct ParsedComplete {
 
 struct ParsedAccounts {
     session_state: String,
+    older_history: HashMap<String, NaiveDate>,
 }
 
 fn parse_initiate_request(body: Option<Value>) -> Result<ParsedInitiate, NativeError> {
@@ -338,9 +354,16 @@ fn parse_accounts_request(body: Option<Value>) -> Result<ParsedAccounts, NativeE
     let obj = body
         .and_then(|v| v.as_object().cloned())
         .ok_or_else(invalid)?;
-    if obj.keys().any(|k| k != "sessionState") {
+    if obj
+        .keys()
+        .any(|k| k != "sessionState" && k != "olderHistory")
+    {
         return Err(invalid());
     }
+    let older_history = match obj.get("olderHistory") {
+        None => HashMap::new(),
+        Some(asked) => serde_json::from_value(asked.clone()).map_err(|_| invalid())?,
+    };
     let session_state = obj
         .get("sessionState")
         .and_then(Value::as_str)
@@ -348,6 +371,7 @@ fn parse_accounts_request(body: Option<Value>) -> Result<ParsedAccounts, NativeE
         .ok_or_else(invalid)?;
     Ok(ParsedAccounts {
         session_state: session_state.to_owned(),
+        older_history,
     })
 }
 
@@ -956,7 +980,7 @@ impl NativeBourso {
     async fn accounts(&self, req: ParsedAccounts) -> Result<AccountsResponse, NativeError> {
         let session = SessionClient::new(&self.config)?;
         session.cookies.restore_json(&req.session_state)?;
-        self.collect_accounts(&session).await
+        self.collect_accounts(&session, &req.older_history).await
     }
 
     async fn bootstrap(&self, session: &SessionClient) -> Result<String, NativeError> {
@@ -1496,20 +1520,30 @@ impl NativeBourso {
             .cookies
             .restore_json(session_state)
             .map_err(|e| e.detail)?;
-        self.fetch_operations(&session, account_href, today).await
+        let today = today.unwrap_or_else(|| self.today());
+        self.fetch_operations(
+            &session,
+            account_href,
+            today - TimeDelta::days(RECENT_DAYS),
+            today,
+        )
+        .await
     }
 
+    fn today(&self) -> NaiveDate {
+        self.config
+            .today_override
+            .unwrap_or_else(|| civil_today(SystemClock.now(), self.config.zone))
+    }
+
+    /// The operations of a period, newest first, and whether some were left out.
     async fn fetch_operations(
         &self,
         session: &SessionClient,
         account_href: &str,
-        today: Option<NaiveDate>,
+        from_date: NaiveDate,
+        to_date: NaiveDate,
     ) -> Result<(Vec<MovementTransaction>, bool), String> {
-        let today = today
-            .or(self.config.today_override)
-            .unwrap_or_else(|| civil_today(SystemClock.now(), self.config.zone));
-        let from_date = today - TimeDelta::days(90);
-
         let account_url =
             same_origin_url(account_href, &self.config.base_url, &self.config.base_url)?;
         let parsed_account =
@@ -1534,7 +1568,7 @@ impl NativeBourso {
             )
             .append_pair(
                 "movementSearch[toDate]",
-                &today.format("%d/%m/%Y").to_string(),
+                &to_date.format("%d/%m/%Y").to_string(),
             )
             .append_pair("movementSearch[advanced]", "1");
 
@@ -1554,7 +1588,7 @@ impl NativeBourso {
                 .await
                 .map_err(|_| "Movements body read failed".to_owned())?;
             let (page_txs, next_token) =
-                parse_operations(&text, from_date, today).map_err(|e| e.to_string())?;
+                parse_operations(&text, from_date, to_date).map_err(|e| e.to_string())?;
             for tx in page_txs {
                 if seen_ids.insert(tx.external_id.clone()) {
                     collected.push(tx);
@@ -1591,7 +1625,9 @@ impl NativeBourso {
             // Fixed code only: the URL and the page carry the account id and the IBAN.
             _ => tracing::warn!("BoursoBank IBAN: IBAN_UNAVAILABLE"),
         }
-        match self.fetch_operations(session, href, None).await {
+        let today = self.today();
+        let from = today - TimeDelta::days(RECENT_DAYS);
+        match self.fetch_operations(session, href, from, today).await {
             Ok((txs, truncated)) => {
                 entry.transactions = txs;
                 if truncated {
@@ -1606,9 +1642,53 @@ impl NativeBourso {
         }
     }
 
+    /// The operations before `known_since` and the recent ones, a year at a time. How far the bank
+    /// answers is not known: the first refusal ends it, and what was read stays. It never reads past
+    /// a gap, or the balances worked out behind it would be wrong.
+    async fn read_older_history(
+        &self,
+        session: &SessionClient,
+        entry: &mut AccountPayload,
+        href: &str,
+        known_since: NaiveDate,
+    ) {
+        let today = self.today();
+        let mut to = known_since.min(today - TimeDelta::days(RECENT_DAYS)) - TimeDelta::days(1);
+        let oldest = today - TimeDelta::days(365 * OLDER_YEARS);
+        while to > oldest {
+            let from = (to - TimeDelta::days(364)).max(oldest);
+            match self.fetch_operations(session, href, from, to).await {
+                Ok((mut older, truncated)) => {
+                    if truncated && let Some(cut) = older.iter().map(|tx| tx.date.clone()).min() {
+                        // The next sync starts before the oldest day stored: it must be whole.
+                        older.retain(|tx| tx.date > cut);
+                    }
+                    if truncated {
+                        entry.transactions.extend(older);
+                        return;
+                    }
+                    if older.is_empty() {
+                        break;
+                    }
+                    entry.transactions.extend(older);
+                }
+                Err(reason) => {
+                    tracing::info!("BoursoBank gave no operations before {to}: {reason}");
+                    if PERIOD_REFUSED.contains(&reason.as_str()) {
+                        break;
+                    }
+                    return;
+                }
+            }
+            to = from - TimeDelta::days(1);
+        }
+        entry.older_history_read = true;
+    }
+
     async fn collect_accounts(
         &self,
         session: &SessionClient,
+        older_history: &HashMap<String, NaiveDate>,
     ) -> Result<AccountsResponse, NativeError> {
         let deadline = Instant::now() + self.config.accounts_history_deadline;
 
@@ -1658,6 +1738,7 @@ impl NativeBourso {
                 transactions: Vec::new(),
                 transaction_warning: None,
                 snapshot_complete: true,
+                older_history_read: false,
             };
 
             // Each investment account is read and reconciled from a page of its own. An unusable
@@ -1728,13 +1809,14 @@ impl NativeBourso {
 
         // Second pass: optional IBAN + movement history bounded by the overall deadline.
         let mut unread: usize = 0;
-        for (idx, href) in history_pending {
+        for (idx, href) in &history_pending {
+            let idx = *idx;
             let now = Instant::now();
             if now < deadline {
                 let remaining = deadline.saturating_duration_since(now);
                 let timed = tokio::time::timeout(
                     remaining,
-                    self.read_history(session, &mut payloads[idx], &href),
+                    self.read_history(session, &mut payloads[idx], href),
                 )
                 .await;
                 if timed.is_ok() {
@@ -1748,6 +1830,22 @@ impl NativeBourso {
             tracing::warn!(
                 "BoursoBank transaction history: deadline reached, {unread} account(s) without history"
             );
+        }
+
+        // Last, on the time left: the recent operations of every account come first.
+        for (idx, href) in &history_pending {
+            let entry = &mut payloads[*idx];
+            let Some(known_since) = older_history.get(&entry.external_id) else {
+                continue;
+            };
+            if entry.transaction_warning.is_none() {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                let read = self.read_older_history(session, entry, href, *known_since);
+                if tokio::time::timeout(remaining, read).await.is_err() {
+                    tracing::info!("BoursoBank older history: deadline reached");
+                    break;
+                }
+            }
         }
 
         let unresolved: usize = payloads

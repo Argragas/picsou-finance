@@ -802,7 +802,8 @@ proves it:
   confirmed.
 - **BoursoBank** (`bourso_` prefix, per-job sweep): bourso-bank.md:34,59-60 — 90 days of
   transactions per account from its own `/mouvements` page; aggregated third-party accounts are
-  excluded entirely, so they have no account row and no ledger to walk.
+  excluded entirely, so they have no account row and no ledger to walk. Older operations are
+  then read back from the first day stored (bourso-bank.md, "Older operations").
 - **Fortuneo**: its own post-commit pass (`ft_` prefix), scoped to accounts whose ledger was
   reconciled in full.
 - **IBKR**: excluded from the shared sweep; its guarded trade-history importer

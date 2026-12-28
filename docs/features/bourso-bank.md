@@ -31,7 +31,7 @@ why.
 
 | Imported | Not imported |
 |---|---|
-| Current accounts → `CHECKING`, with 90 days of transactions | Loans (`data-summary-loan`), insurance, `Bourso Protect` (`data-summary-insurance` / `data-summary-assurance`), accounts held for a minor (`data-summary-child`, "Comptes de mes enfants") |
+| Current accounts → `CHECKING`, with 90 days of transactions, older ones when the bank gives them | Loans (`data-summary-loan`), insurance, `Bourso Protect` (`data-summary-insurance` / `data-summary-assurance`), accounts held for a minor (`data-summary-child`, "Comptes de mes enfants") |
 | Livrets → `LIVRET_A`, `LDDS`, `LEP`, `LIVRET_JEUNE`, `PEL`, `CEL`, else `SAVINGS`, with 90 days of transactions | Accounts BoursoBank aggregates from **other banks** |
 | PEA, PEA-PME → `PEA` | Securities-account transactions |
 | Compte-titres → `COMPTE_TITRES`, with positions | Orders, statements |
@@ -84,6 +84,18 @@ The movements page, not the CSV export, is the sync source on purpose: the
 export moved behind a protected POST in July and its columns vary with the
 operation category, whereas each movement row carries the same `data-id`, date
 line, amount and label whatever the category.
+
+**Older operations** are asked by the in-process reader only (`olderHistory`: the first
+day stored of each account), from an account's second sync on: the first one may take over
+a row another source filled, and must not import the same operations under other labels.
+After every account's last 90 days, on what is left of the same budget, it reads the year
+before that first day, then the one before, up to five years back, and stops at the first
+one that is empty, cut short or refused. A year cut short or lost to an outage, or an account the budget left out, is asked again at the next sync. Once
+the bank has nothing older, `app_setting` keeps `bourso.older-read:<account id>` and the
+account is not asked again. Nor is one whose first rows were entered by hand (a CSV import):
+the balances worked out behind them would miss what those rows moved.
+How far back the bank answers has not been checked on a real account: a refusal is
+logged and the import goes on. The Python sidecar refuses the field and is not sent it.
 
 A failed operation read does not discard balances or holdings: the response
 carries `TRANSACTIONS_UNAVAILABLE`; hitting the page cap carries

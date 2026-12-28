@@ -279,6 +279,11 @@ impl SidecarClient {
         }
     }
 
+    /// Whether the connector runs in this process, at this version: a container may be older.
+    pub fn is_native(&self) -> bool {
+        self.http.native_configured
+    }
+
     /// The answer whatever its status, for a caller that reads a status itself.
     pub async fn post_raw<B: Serialize + ?Sized>(
         &self,

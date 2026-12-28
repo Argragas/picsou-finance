@@ -6,8 +6,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+use crate::connectors::support::{admin, settle, store_session};
 use chrono::NaiveDate;
 use http::{Method, StatusCode};
+use picsou::ledger::sidecar::SidecarBank;
 use picsou::native_sidecars::bourso::accounts_parser::{
     AccountKind, FORMAT_CHANGED, IDENTITY_UNSUPPORTED, INCOMPLETE, INVALID_DATA,
     OperationsParseError, PositionPayload, account_type, choose_personal_identity,
@@ -26,6 +28,7 @@ use picsou::native_sidecars::bourso::{
     redirects_to_identity_selector, redirects_to_logout, redirects_to_profile_notice,
     same_origin_url, strong_auth_params, validate_api_url,
 };
+use picsou::testing::TestApp;
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path, path_regex, query_param};
@@ -3385,4 +3388,172 @@ fn bourso_parsers_report_errors_instead_of_panicking_on_decimal_overflow() {
 
     // money_close with opposite extremes must return false without panicking.
     assert!(!money_close(Decimal::MAX, -Decimal::MAX));
+}
+
+/// The day a movements request starts from, as the bank reads it.
+fn asked_from(request: &Request) -> NaiveDate {
+    let mut query = request.url.query_pairs();
+    let from = query.find(|(key, _)| key == "movementSearch[fromDate]");
+    NaiveDate::parse_from_str(&from.expect("a first day").1, "%d/%m/%Y").unwrap()
+}
+
+/// The bank's pages, its movements answered by `movements`.
+async fn mount_with_movements(server: &MockServer, movements: impl Respond + 'static) {
+    Mock::given(method("GET"))
+        .and(path_regex(r"/mouvements$"))
+        .respond_with(movements)
+        .with_priority(1)
+        .mount(server)
+        .await;
+    mount_standard_accounts(server, DASHBOARD_HTML, default_trading_summary()).await;
+}
+
+#[tokio::test]
+async fn older_operations_are_read_when_asked_until_the_bank_refuses() {
+    let server = MockServer::start().await;
+    mount_with_movements(&server, |request: &Request| {
+        let from = asked_from(request);
+        let day = |value: &str| value.parse::<NaiveDate>().unwrap();
+        if from == day("2026-07-17") {
+            return ResponseTemplate::new(200).set_body_string(MOVEMENTS_HTML);
+        }
+        if from == day("2025-07-17") {
+            let older = MOVEMENTS_HTML
+                .replace("2 octobre 2026", "2 mars 2026")
+                .replace("fixture-op", "fixture-older");
+            return ResponseTemplate::new(200).set_body_string(older);
+        }
+        ResponseTemplate::new(403)
+    })
+    .await;
+    let bourso = bourso_for_server(&server);
+    let read = async |body: Value| {
+        let answer = bourso.call(Method::POST, "/accounts", Some(body)).await;
+        let answer = answer.unwrap();
+        let accounts = answer["accounts"].as_array().unwrap().clone();
+        let checking = accounts.into_iter().find(|a| a["type"] == "CHECKING");
+        checking.unwrap()
+    };
+    let state = valid_session_state("127.0.0.1");
+    let recent = read(json!({ "sessionState": state })).await;
+    assert_eq!(recent["transactions"].as_array().unwrap().len(), 2);
+    let known = json!({ (format!("bourso_{CHECKING_ID}")): "2026-10-02" });
+    let all = read(json!({ "sessionState": state, "olderHistory": known })).await;
+    let dates: Vec<&str> = all["transactions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["date"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        dates,
+        ["2026-10-02", "2026-10-02", "2026-03-02", "2026-03-02"]
+    );
+    assert_eq!(all["olderHistoryRead"], true);
+    // The refusal of an older year is no failure of the import.
+    assert!(all["transactionWarning"].is_null(), "{all}");
+}
+
+#[tokio::test]
+async fn a_year_cut_short_leaves_its_oldest_day_to_the_next_sync() {
+    let server = MockServer::start().await;
+    mount_with_movements(&server, |request: &Request| {
+        // The bank repeats the same next page: the reader stops there and says so.
+        let page = MOVEMENTS_HTML
+            .replacen("2 octobre 2026", "2 mars 2026", 1)
+            .replace("fixture-op", "fixture-older");
+        let more = r#"<li data-operations-next-pagination="cut" class="list__movement__range-summary"></li></ul>"#;
+        match asked_from(request).to_string().as_str() {
+            "2025-07-17" => ResponseTemplate::new(200).set_body_string(page.replace("</ul>", more)),
+            _ => ResponseTemplate::new(200).set_body_string(r#"<ul class="list__movement"></ul>"#),
+        }
+    })
+    .await;
+    let known = json!({ (format!("bourso_{CHECKING_ID}")): "2026-10-02" });
+    let body = json!({ "sessionState": valid_session_state("127.0.0.1"), "olderHistory": known });
+    let answer = bourso_for_server(&server)
+        .call(Method::POST, "/accounts", Some(body))
+        .await
+        .unwrap();
+    let accounts = answer["accounts"].as_array().unwrap();
+    let checking = accounts.iter().find(|a| a["type"] == "CHECKING").unwrap();
+    assert_eq!(checking["transactions"], json!([]));
+    assert!(checking["olderHistoryRead"].is_null(), "asked again");
+}
+
+#[tokio::test]
+async fn an_outage_on_an_older_year_is_asked_again() {
+    for (status, read) in [(403, json!(true)), (503, Value::Null), (429, Value::Null)] {
+        let server = MockServer::start().await;
+        mount_with_movements(&server, move |request: &Request| {
+            match asked_from(request).to_string().as_str() {
+                "2026-07-17" => ResponseTemplate::new(200).set_body_string(MOVEMENTS_HTML),
+                _ => ResponseTemplate::new(status),
+            }
+        })
+        .await;
+        let known = json!({ (format!("bourso_{CHECKING_ID}")): "2026-10-02" });
+        let state = valid_session_state("127.0.0.1");
+        let body = json!({ "sessionState": state, "olderHistory": known });
+        let bourso = bourso_for_server(&server);
+        let answer = bourso.call(Method::POST, "/accounts", Some(body)).await;
+        let answer = answer.unwrap();
+        let accounts = answer["accounts"].as_array().unwrap();
+        let checking = accounts.iter().find(|a| a["type"] == "CHECKING").unwrap();
+        assert_eq!(checking["olderHistoryRead"], read, "HTTP {status}");
+        assert_eq!(checking["transactions"].as_array().unwrap().len(), 2);
+    }
+}
+
+#[tokio::test]
+async fn a_sync_asks_for_the_operations_before_the_first_one_stored() {
+    let server = MockServer::start().await;
+    mount_with_movements(
+        &server,
+        ResponseTemplate::new(200).set_body_string(r#"<ul class="list__movement"></ul>"#),
+    )
+    .await;
+    let app = TestApp::builder()
+        .with_admin()
+        .env("BOURSO_BASE_URL", server.uri())
+        .spawn()
+        .await;
+    let (client, member_id) = admin(&app).await;
+    let state = valid_session_state("127.0.0.1");
+    store_session(&app, SidecarBank::Bourso, member_id, &state).await;
+    let asked = async || {
+        let before = server.received_requests().await.unwrap().len();
+        let queued = client.post("/api/bourso/sync").send().await;
+        assert_eq!(queued.status, 202, "{}", queued.text());
+        settle(&app).await;
+        let requests = server.received_requests().await.unwrap();
+        // The bank's pages give one IBAN for all: the accounts end up in the row of the LDDS.
+        let of_ldds = |r: &&Request| {
+            let path = r.url.path();
+            path.contains(LDDS_ID) && path.ends_with("/mouvements")
+        };
+        let asked = requests[before..].iter().filter(of_ldds);
+        asked.map(asked_from).skip(1).collect::<Vec<_>>()
+    };
+    assert_eq!(asked().await, [], "an account not stored yet");
+    app.clock.advance(Duration::from_secs(120));
+    let day = |value: &str| value.parse::<NaiveDate>().unwrap();
+    let store = async |date: &str, by_hand: bool| {
+        picsou::db::query(
+            "INSERT INTO transaction (account_id, date, description, amount, is_manual) \
+             SELECT id, $1, 'Synthetic', 1, $2 FROM account WHERE type = 'LDDS'",
+        )
+        .bind(day(date))
+        .bind(by_hand)
+        .execute(&app.state.db)
+        .await
+        .unwrap();
+        app.clock.advance(Duration::from_secs(120));
+    };
+    store("2025-01-10", true).await;
+    assert_eq!(asked().await, [], "the older ones were entered by hand");
+    store("2025-01-05", false).await;
+    assert_eq!(asked().await, [day("2024-01-06")], "the year before it");
+    app.clock.advance(Duration::from_secs(120));
+    assert_eq!(asked().await, [], "the bank has nothing older");
 }
