@@ -3916,7 +3916,7 @@
   },
   "crowdfunding": {
     "grossNote": "Antes de impuestos y cotizaciones sociales",
-    "netNote": "Después de impuestos y cotizaciones sociales",
+    "netNote": "Intereses y ganancias después de impuestos y cotizaciones sociales",
     "basis": {
       "label": "Intereses brutos o netos",
       "gross": "Bruto",

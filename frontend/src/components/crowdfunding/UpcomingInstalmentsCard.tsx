@@ -78,14 +78,15 @@ export function UpcomingInstalmentsCard({ accountId, loans, onSelectLoan, platfo
   const hasSchedule = late.length > 0 || loans.some(loan => loan.nextDueOn != null)
   const query = useUpcomingInstalments(accountId, period, hasSchedule)
   // Demo mode answers `{}` to an endpoint it does not know.
-  const given = Array.isArray(query.data) ? query.data : []
-  const rows = net ? given.map(netInstalment) : given
+  const rows = Array.isArray(query.data) ? query.data : []
   const byId = new Map(loans.map(loan => [loan.id, loan]))
   // Only the positions' instalments: a loan whose line the account no longer holds (repaid on the
   // platform before the import says so) is not listed above, nor counted here.
   // Overdue instalments are the late loans' arrears, listed per loan below the list.
   // A 0 € instalment pays nothing; one without any amount is still due, its sum unknown.
-  const coming = rows.filter(line => byId.has(line.loanId) && !line.overdue && !isZeroInstalment(line))
+  // Filtered on the gross amounts: one with no net amount is unknown, not zero.
+  const due = rows.filter(line => byId.has(line.loanId) && !line.overdue && !isZeroInstalment(line))
+  const coming = net ? due.map(netInstalment) : due
   const shown = showsAll ? coming : coming.slice(0, SHOWN_FIRST)
   const hidden = coming.length - shown.length
   const shownLate = lateExpanded ? late : late.slice(0, FIRST_ROWS)

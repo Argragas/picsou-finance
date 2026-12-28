@@ -3916,7 +3916,7 @@
   },
   "crowdfunding": {
     "grossNote": "Vor Steuern und Sozialabgaben",
-    "netNote": "Nach Steuern und Sozialabgaben",
+    "netNote": "Zinsen und Gewinne nach Steuern und Sozialabgaben",
     "basis": {
       "label": "Brutto- oder Nettozinsen",
       "gross": "Brutto",

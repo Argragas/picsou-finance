@@ -4375,7 +4375,7 @@
   },
   "crowdfunding": {
     "grossNote": "Before income tax and social levies",
-    "netNote": "After income tax and social levies",
+    "netNote": "Interest and gains after income tax and social levies",
     "basis": {
       "label": "Gross or net interest",
       "gross": "Gross",
