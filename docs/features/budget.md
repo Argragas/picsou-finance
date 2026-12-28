@@ -623,6 +623,22 @@ silently**, with a safety net so silent ≠ unexplained.
   `upsert` **never resurrects an `IGNORED` series**, auto-confirms only what is still `SUGGESTED`,
   and on a price step stamps `previous_amount` + `price_changed_at`, while linking every grouped row
   via `transaction.recurring_series_id`.
+- **When it runs** (`backend-rs/src/sync/after_import.rs`) — after every sync, every file import (CSV,
+  HomeBank, Actual Budget, Finary, Trade Republic's export) and every snapshot pushed over MCP,
+  whichever connector stored the rows. `run` chains the dividends, the PayPal copies, the transfer
+  pairing and `detect_recurring`; a path that does not pair calls `detect_recurring` alone. That one
+  only queues the detection on a single background worker: the sync neither waits for it nor fails
+  with it. The detection first lets the member syncs and the bank syncs under way end (10 minutes at
+  most): one of them could still bring the other side of a transfer, or rewrite the rows it links. A
+  sync that its request awaits, on no executor, holds `after_import::under_way` to be one of them. The
+  detection stops there when the member's payments are those of the last detection of the day (a hash
+  kept in memory, which a new payment, one the bank corrects or an exchange rate that comes back
+  changes). Its writes, like those of a sync or of the rules a member applies, lock the member
+  (`members::lock_no_key`), so that neither fails the other and two detections at once do not start
+  the same series twice. A row entered by hand, or sent alone over MCP, waits for the next of these
+  runs or for `POST /api/recurring/detect`.
+  `tests/integration/foundation/after_import.rs` fails for a module that stores transactions without
+  ending there.
 - **Due date and margin** — `next_due` asks each of the last five payments where the next one falls if
   it keeps its day, and takes the latest day that two of them share, give or take 2. A wage paid early
   before a holiday so leaves the next one on its usual day, while a new day counts from its second
@@ -636,9 +652,10 @@ silently**, with a safety net so silent ≠ unexplained.
   which counts as 0, around a date the member typed. Until it has passed, the series is not `LATE`, the
   row reads "Expected since …" from the second day on, and the calendar counts the payment today instead
   of one period later.
-- **Calendar** — Not every sync runs the detection, so `recurring::upcoming` reads the payments as the
-  detection would, without writing (`detection::followed_today`): a payment that came is no longer due.
-  The row itself moves on at the next detection.
+- **Calendar** — The detection runs in the background, and not after a row entered by hand, so
+  `recurring::upcoming` reads the payments as the detection would, without writing
+  (`detection::followed_today`): a payment that came is no longer due. The row itself moves on at the
+  next detection.
 - **Runtime status is computed, never stored** — `recurring_status` is a native PG enum
   (append-only), so `LATE` / `DUE_SOON` / `SCHEDULED` / **`STALE`** are derived in
   `RecurringSeriesResponse.from(s, today)` from `nextDueDate` (DUE_SOON window = 7 days). **`STALE`**
@@ -756,7 +773,7 @@ visually indistinguishable from "this brand has no logo".
 **Recurring v2** (M3): `RecurringSeries.java` (+ `confidence`, `amountMin/Max`, `variable`,
 `previousAmount`, `priceChangedAt`, `autoConfirmed`); `backend-rs/src/budget/detection.rs`
 (identity/auto-confirm rewrite), `backend-rs/src/budget/recurring.rs` (activity + undo +
-runtime mapping), `backend-rs/src/budget/recurring.rs`; DTOs `RecurringSeriesResponse` (extended),
+runtime mapping), `backend-rs/src/sync/after_import.rs` (when the detection runs); DTOs `RecurringSeriesResponse` (extended),
 **new** `RecurringActivityResponse`, `RecurringActivityType`, `RecurringRuntimeStatus`;
 `RecurringSeriesRepository.java`; migration `V40__recurring_v2.sql`.
 
