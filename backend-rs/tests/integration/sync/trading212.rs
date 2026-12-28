@@ -307,25 +307,64 @@ async fn a_key_without_a_secret_is_sent_alone() {
     assert!(no_key.text().contains("apiKey"), "{}", no_key.text());
 }
 
+/// The balance, the type and the operations (id, kind) of the card's account.
+async fn card(t: &T212) -> Option<(Decimal, String, Vec<(String, String)>)> {
+    let (id, balance, kind): (i64, Decimal, String) = picsou::db::query_as(
+        "SELECT id, current_balance, type::text FROM account WHERE member_id = $1 \
+         AND external_account_id = 't212_1000001-card' AND deleted_at IS NULL",
+    )
+    .bind(t.member)
+    .fetch_optional(&t.app.state.db)
+    .await
+    .unwrap()?;
+    let rows = transactions::find_synced_by_account(&t.app.state.db, id, None)
+        .await
+        .unwrap();
+    let mut rows: Vec<_> = rows
+        .into_iter()
+        .map(|r| (r.external_id.unwrap(), r.kind.unwrap()))
+        .collect();
+    rows.sort();
+    Some((balance, kind, rows))
+}
+
 #[tokio::test]
-async fn cash_that_only_the_total_counts_is_imported() {
+async fn the_money_of_the_card_is_a_current_account_with_the_cash_movements() {
     let t = T212::start().await;
-    let mut with_card = summary("EUR", 900);
-    with_card["totalValue"] = json!(1060);
-    t.on(SUMMARY, ok(with_card)).await;
-    t.on(POSITIONS, ok(positions())).await;
+    t.portfolio().await;
     t.history().await;
-    assert_eq!(t.connect().await.status, StatusCode::NO_CONTENT);
+    t.connect().await;
     t.settled().await;
-    let (id, balance, _) = t.account().await.expect("an account");
-    assert_eq!(balance, d("1060"));
-    let cash: Option<Decimal> =
-        picsou::db::query_scalar("SELECT cash_balance FROM account WHERE id = $1")
-            .bind(id)
-            .fetch_one(&t.app.state.db)
-            .await
-            .unwrap();
-    assert_eq!(cash, Some(d("160")));
+    // The total counts no other cash: there is no card.
+    assert!(card(&t).await.is_none());
+    assert_eq!(t.ids().await.len(), 5);
+
+    let with_total = |total: i64| {
+        let mut answer = summary("EUR", 900);
+        answer["totalValue"] = json!(total);
+        ok(answer)
+    };
+    let movements = [
+        ("tx-m1", "TRANSFER"),
+        ("tx-m2", "OTHER"),
+        ("tx-m3", "INTEREST"),
+    ]
+    .map(|(id, kind)| (id.to_owned(), kind.to_owned()));
+    // Spent to the last cent, the card keeps its account.
+    for (total, balance) in [(1060, "60"), (1000, "0")] {
+        t.server.reset().await;
+        t.on(SUMMARY, with_total(total)).await;
+        t.on(POSITIONS, ok(positions())).await;
+        t.history().await;
+        assert_eq!(t.sync().await.status, StatusCode::NO_CONTENT);
+        assert_eq!(t.settled().await["historyStatus"], "COMPLETE");
+        let (stored, kind, rows) = card(&t).await.expect("the card's account");
+        assert_eq!((stored, kind.as_str()), (d(balance), "CHECKING"));
+        // Those imported before are moved, not booked twice.
+        assert_eq!(rows, movements);
+        assert_eq!(t.ids().await, ["div-d1", "fill-1"]);
+        assert_eq!(t.account().await.expect("an account").1, d("1000"));
+    }
 }
 
 #[tokio::test]

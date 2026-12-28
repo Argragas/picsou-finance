@@ -20,12 +20,33 @@ use crate::ledger::bank_import::clip;
 use crate::ledger::model::{AccountType, normalize_isin};
 
 const EUR: &str = "EUR";
+const CARD_NAME: &str = "Trading 212 (carte)";
+/// What the id of a cash movement starts with.
+pub(super) const MOVEMENT: &str = "tx";
 const NAME_MAX: usize = 100;
 const ID_MAX: usize = 64;
 
-/// The account with its positions and cash. Its balance is their sum: the total the summary
-/// gives was read at another moment than the positions.
-pub(super) fn account(summary: &Summary, positions: &[Position]) -> AppResult<SnapshotAccount> {
+/// What the summary and the positions become: the securities account, and the current account the
+/// card spends from when there is one.
+#[derive(Clone)]
+pub(super) struct Accounts {
+    pub securities: SnapshotAccount,
+    pub card: Option<SnapshotAccount>,
+}
+
+/// The id of the card's account, beside the one of its securities account.
+pub(super) fn card_id(summary: &Summary) -> String {
+    format!("{}-card", summary.id)
+}
+
+/// The securities account is its positions and cash. Its balance is their sum: the total the
+/// summary gives was read at another moment than the positions. `has_card` says the card's account
+/// is already stored: it stays, even empty.
+pub(super) fn accounts(
+    summary: &Summary,
+    positions: &[Position],
+    has_card: bool,
+) -> AppResult<Accounts> {
     if summary.currency != EUR {
         return Err(AppError::coded(
             http::StatusCode::UNPROCESSABLE_ENTITY,
@@ -38,36 +59,66 @@ pub(super) fn account(summary: &Summary, positions: &[Position]) -> AppResult<Sn
     if holdings.is_empty() && invested.is_some_and(|value| value > Decimal::ZERO) {
         return Err(incomplete());
     }
-    let listed = summary.cash.available_to_trade
-        + summary.cash.in_pies.unwrap_or_default()
-        + summary.cash.reserved_for_orders.unwrap_or_default();
+    let cash = amount(
+        summary.cash.available_to_trade
+            + summary.cash.in_pies.unwrap_or_default()
+            + summary.cash.reserved_for_orders.unwrap_or_default(),
+    );
     // The money set aside for the card has no field: only the total counts it. The three figures
     // come from one answer, so no market move is in the difference.
     let set_aside = summary
         .total_value
         .zip(invested)
-        .map(|(total, invested)| (total - invested - listed).max(Decimal::ZERO));
-    let cash = amount(listed + set_aside.unwrap_or_default());
+        .map(|(total, invested)| amount((total - invested - cash.0).max(Decimal::ZERO)).0);
+    let card = match set_aside {
+        // Without it the balance of the card is unknown, and its movements have no account.
+        None if has_card => return Err(incomplete()),
+        // Under a euro, a difference may be a rounding: it opens no account.
+        Some(balance) if has_card || balance >= Decimal::ONE => Some(account(
+            card_id(summary),
+            CARD_NAME,
+            AccountType::Checking,
+            balance,
+        )),
+        _ => None,
+    };
     let balance = holdings.iter().map(|h| h.value.0).sum::<Decimal>() + cash.0;
+    let read = balance + set_aside.unwrap_or_default();
     // A market moves by less than this between two requests: more says a part was misread.
     if let Some(total) = summary.total_value
-        && (total - balance).abs() > total.abs() * Decimal::new(5, 2)
+        && (total - read).abs() > total.abs() * Decimal::new(5, 2)
     {
         tracing::warn!("Trading 212: the positions and cash are over 5% away from the total");
     }
-    Ok(SnapshotAccount {
-        id: summary.id.to_string(),
-        name: PROVIDER.to_owned(),
-        account_type: AccountType::CompteTitres.as_str().to_owned(),
+    Ok(Accounts {
+        securities: SnapshotAccount {
+            cash: Some(cash),
+            holdings: Some(holdings),
+            ..account(
+                summary.id.to_string(),
+                PROVIDER,
+                AccountType::CompteTitres,
+                balance,
+            )
+        },
+        card,
+    })
+}
+
+fn account(id: String, name: &str, kind: AccountType, balance: Decimal) -> SnapshotAccount {
+    SnapshotAccount {
+        id,
+        name: name.to_owned(),
+        account_type: kind.as_str().to_owned(),
         currency: EUR.to_owned(),
         balance: Amount(balance),
-        cash: Some(cash),
+        cash: None,
         opened_at: None,
-        holdings: Some(holdings),
+        holdings: None,
         transactions: None,
         history: None,
         loans: None,
-    })
+    }
 }
 
 pub(super) fn snapshot(account: SnapshotAccount) -> Snapshot {
@@ -159,9 +210,16 @@ impl Operations {
     fn skip(&mut self, reason: impl Into<String>) {
         *self.skipped.entry(reason.into()).or_default() += 1;
     }
+
+    fn finish(self) -> Vec<SnapshotTransaction> {
+        for (reason, count) in &self.skipped {
+            tracing::warn!("Trading 212: {count} row(s) not imported: {reason}");
+        }
+        self.rows
+    }
 }
 
-/// Oldest first, so a suffix given to a shared reference stays the same on the next import.
+/// The trades and the dividends. Oldest first, so a suffix given to a shared reference stays the same on the next import.
 pub(super) fn operations(history: &History, zone: Tz) -> Vec<SnapshotTransaction> {
     let mut found = Operations::default();
     for order in history.orders.iter().flatten().rev() {
@@ -170,13 +228,16 @@ pub(super) fn operations(history: &History, zone: Tz) -> Vec<SnapshotTransaction
     for paid in history.dividends.iter().flatten().rev() {
         dividend(&mut found, paid, zone);
     }
+    found.finish()
+}
+
+/// The cash movements, oldest first. `on_card` says they are the statement of the card's account.
+pub(super) fn movements(history: &History, zone: Tz, on_card: bool) -> Vec<SnapshotTransaction> {
+    let mut found = Operations::default();
     for moved in history.movements.iter().flatten().rev() {
-        movement(&mut found, moved, zone);
+        movement(&mut found, moved, zone, on_card);
     }
-    for (reason, count) in &found.skipped {
-        tracing::warn!("Trading 212: {count} row(s) not imported: {reason}");
-    }
-    found.rows
+    found.finish()
 }
 
 fn trade(found: &mut Operations, order: &HistoricalOrder, zone: Tz) {
@@ -273,10 +334,13 @@ fn dividend(found: &mut Operations, paid: &Dividend, zone: Tz) {
     found.push(row);
 }
 
-fn movement(found: &mut Operations, moved: &Movement, zone: Tz) {
+fn movement(found: &mut Operations, moved: &Movement, zone: Tz, on_card: bool) {
     let value = amount(moved.amount).0;
     let (kind, value, label) = match moved.kind.as_str() {
         "DEPOSIT" => (OperationType::Transfer, value.abs(), "Deposit"),
+        // A payment by card is a withdrawal like any other: the member's rules file it, and one that
+        // reached another account of theirs is paired as a transfer.
+        "WITHDRAW" if on_card => (OperationType::Other, -value.abs(), "Withdrawal"),
         "WITHDRAW" => (OperationType::Transfer, -value.abs(), "Withdrawal"),
         "TRANSFER" => (OperationType::Transfer, value, "Transfer"),
         "FEE" => (OperationType::Fee, -value.abs(), "Fee"),
@@ -288,7 +352,7 @@ fn movement(found: &mut Operations, moved: &Movement, zone: Tz) {
         return found.skip("cash movement without an amount in euros");
     }
     found.push(operation(
-        reference("tx", &moved.reference),
+        reference(MOVEMENT, &moved.reference),
         moved.date_time,
         zone,
         kind,

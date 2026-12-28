@@ -24,17 +24,18 @@ fees and interest. Trading 212 has no API for CFD accounts. The API is in beta (
    written).
 
 Each sync (the button, Sync All, the daily job, MCP) does the same. The account is a `COMPTE_TITRES` whose
-external id is `t212_<account id>`.
+external id is `t212_<account id>`; the money of the card is a second account (see Gotchas).
 
 ### Mapping
 
 | Trading 212 | Picsou |
 |---|---|
 | position, `walletImpact.currentValue` and `totalCost` | line under its ISIN, value in euros, gain = value − cost |
-| `cash.availableToTrade + inPies + reservedForOrders`, plus what `totalValue` counts beyond them and the investments | cash |
+| `cash.availableToTrade + inPies + reservedForOrders` | cash |
+| `totalValue − investments.currentValue − the cash above` | balance of the card's `CHECKING` account |
 | order with a `TRADE` fill | `BUY` / `SELL`, id `fill-<fill id>` |
 | dividend | `DIVIDEND`, id `div-<reference>` |
-| `DEPOSIT`, `WITHDRAW`, `TRANSFER` | `TRANSFER`, id `tx-<reference>` |
+| `DEPOSIT`, `WITHDRAW`, `TRANSFER` | `TRANSFER`, id `tx-<reference>`; a `WITHDRAW` is `OTHER` on the card's account |
 | `FEE` | `FEE` |
 | `INTEREST_ON_FREE_CASH`, `LENDING_INTEREST` | `INTEREST` |
 
@@ -63,8 +64,12 @@ external id is `t212_<account id>`.
 - **Corporate actions are skipped** (splits, spin-offs, stock dividends): the position counts them, no operation
   shows them. The log gives their number.
 - **An account in another currency than the euro is refused** (`UNSUPPORTED_CURRENCY`).
-- **The money set aside for the card has no field of its own.** It is worked out as `totalValue − investments.currentValue
-  − listed cash`, all three from one answer. A negative difference is ignored.
+- **The money set aside for the card has no field of its own**: only the total counts it. From one euro up it opens
+  a `CHECKING` account, `t212_<account id>-card`, which then stays, even empty. All the cash movements (`tx-…`)
+  are its operations, those imported before are moved to it, and the securities account keeps the orders and the
+  dividends. The API lists no transfer between the two.
+- **A payment by card is a `WITHDRAW`**: a date and an amount, without the merchant. A real withdrawal looks the
+  same; it is paired as a transfer when it reached another account of the member.
 - **No past curve**: the balance history starts on the day of the connection.
 - Positions missing from an answer while the summary says money is invested: `PORTFOLIO_INCOMPLETE`, nothing
   is written.

@@ -8,13 +8,14 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 
 use super::client::{self, Keys};
+use super::mapping::Accounts;
 use super::{EXTERNAL_ID_PREFIX, PROVIDER, SESSION_EXPIRED, SOURCE, mapping};
 use crate::AppState;
 use crate::connectors::snapshot::{self, SnapshotAccount, Target};
 use crate::db::{self, AsDbHandle, DbExec, DbFromRow, DbHandle};
 use crate::error::{AppError, AppResult};
 use crate::ledger::sidecar::{SourceSyncResult, SyncStatus};
-use crate::ledger::{members, transfers};
+use crate::ledger::{accounts, members, transfers};
 
 const STATUS_ERROR: &str = "ERROR";
 const STATUS_REAUTH_REQUIRED: &str = "REAUTH_REQUIRED";
@@ -62,7 +63,7 @@ async fn find(db: impl DbExec<'_>, member_id: i64) -> sqlx::Result<Option<Connec
 pub(super) async fn connect(state: &AppState, keys: Keys, member_id: i64) -> AppResult<()> {
     let removals = &state.connectors.removals;
     let sign_in = removals.sign_in(SOURCE, member_id);
-    let account = read_account(state, &keys).await?;
+    let accounts = read_accounts(state, &keys, member_id).await?;
     let revision = uuid::Uuid::new_v4().to_string();
     let key = state.crypto.encrypt(&keys.key)?;
     let secret = state.crypto.encrypt(&keys.secret)?;
@@ -84,7 +85,7 @@ pub(super) async fn connect(state: &AppState, keys: Keys, member_id: i64) -> App
     .bind(now)
     .execute(&mut tx)
     .await?;
-    write(state, &mut tx.as_handle(), member_id, account).await?;
+    write_all(state, &mut tx.as_handle(), member_id, accounts).await?;
     if !removals
         .commit_unless_removed(tx, sign_in, SOURCE, member_id)
         .await?
@@ -172,10 +173,10 @@ async fn try_sync(state: &AppState, connection: &Connection, member_id: i64) -> 
             "The stored Trading 212 key can no longer be read. Connect again with the key.",
         )
     })?;
-    let account = read_account(state, &keys).await?;
+    let accounts = read_accounts(state, &keys, member_id).await?;
     let mut tx = state.db.begin().await?;
     lock_connection(&mut tx.as_handle(), member_id, &connection.revision).await?;
-    write(state, &mut tx.as_handle(), member_id, account).await?;
+    write_all(state, &mut tx.as_handle(), member_id, accounts).await?;
     db::query(
         "UPDATE trading212_connection SET status = 'CONNECTED', last_synced_at = $2, \
          updated_at = $2 WHERE member_id = $1",
@@ -189,9 +190,62 @@ async fn try_sync(state: &AppState, connection: &Connection, member_id: i64) -> 
     Ok(())
 }
 
-async fn read_account(state: &AppState, keys: &Keys) -> AppResult<SnapshotAccount> {
+async fn read_accounts(state: &AppState, keys: &Keys, member_id: i64) -> AppResult<Accounts> {
     let (summary, positions) = client::portfolio(state, keys).await?;
-    mapping::account(&summary, &positions)
+    let card = stored_id(&state.db, member_id, &mapping::card_id(&summary)).await?;
+    mapping::accounts(&summary, &positions, card.is_some())
+}
+
+/// The account stored under an id of the snapshot.
+async fn stored_id(db: impl DbExec<'_>, member_id: i64, id: &str) -> sqlx::Result<Option<i64>> {
+    let external_id = format!("{EXTERNAL_ID_PREFIX}{id}");
+    let found = accounts::find_by_external_id_and_member(db, &external_id, member_id).await?;
+    Ok(found.map(|account| account.id))
+}
+
+/// The balances, without operations.
+async fn write_all(
+    state: &AppState,
+    conn: &mut DbHandle<'_>,
+    member_id: i64,
+    accounts: Accounts,
+) -> AppResult<()> {
+    for account in std::iter::once(accounts.securities).chain(accounts.card) {
+        write(state, &mut *conn, member_id, account).await?;
+    }
+    Ok(())
+}
+
+/// The cash movements imported before the card had an account of its own go to it: a snapshot
+/// never removes an operation, so they would count twice. They count as new, for the passes that
+/// follow an import to look for the other leg of the old ones too.
+async fn move_to_card(
+    conn: &mut DbHandle<'_>,
+    member_id: i64,
+    accounts: &Accounts,
+    now: DateTime<Utc>,
+) -> sqlx::Result<()> {
+    let Some(card) = &accounts.card else {
+        return Ok(());
+    };
+    let from = stored_id(&mut *conn, member_id, &accounts.securities.id).await?;
+    let to = stored_id(&mut *conn, member_id, &card.id).await?;
+    let Some((from, to)) = from.zip(to) else {
+        return Ok(());
+    };
+    db::query(
+        "UPDATE transaction SET account_id = $1, created_at = $2 \
+         WHERE account_id = $3 AND is_manual = false AND external_id LIKE $4 \
+           AND external_id NOT IN (SELECT known.external_id FROM transaction known \
+             WHERE known.account_id = $1 AND known.external_id IS NOT NULL)",
+    )
+    .bind(to)
+    .bind(now)
+    .bind(from)
+    .bind(format!("{}-%", mapping::MOVEMENT))
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// The member, then the connection, as an account deletion takes them. Refused when the key was
@@ -345,25 +399,34 @@ async fn import_history(
     } else {
         HISTORY_FORBIDDEN
     };
-    let operations = mapping::operations(&history, state.clock.zone());
     // Read again: the positions must not be older than the last order.
-    let account = read_account(state, keys).await?;
+    let accounts = read_accounts(state, keys, member_id).await?;
+    let zone = state.clock.zone();
+    let mut operations = mapping::operations(&history, zone);
+    let mut movements = mapping::movements(&history, zone, accounts.card.is_some());
+    if accounts.card.is_none() {
+        operations.append(&mut movements);
+    }
+    let count = operations.len() + movements.len();
     let mut changed = false;
     let mut tx = state.db.begin().await?;
     lock_connection(&mut tx.as_handle(), member_id, revision).await?;
-    for part in operations.chunks(OPERATIONS_PER_WRITE) {
-        let account = SnapshotAccount {
-            transactions: Some(part.to_vec()),
-            ..account.clone()
-        };
-        changed |= write(state, &mut tx.as_handle(), member_id, account).await?;
+    write_all(state, &mut tx.as_handle(), member_id, accounts.clone()).await?;
+    move_to_card(&mut tx.as_handle(), member_id, &accounts, state.clock.now()).await?;
+    let owners = std::iter::once((&accounts.securities, &operations))
+        .chain(accounts.card.iter().map(|card| (card, &movements)));
+    for (account, rows) in owners {
+        for part in rows.chunks(OPERATIONS_PER_WRITE) {
+            let account = SnapshotAccount {
+                transactions: Some(part.to_vec()),
+                ..account.clone()
+            };
+            changed |= write(state, &mut tx.as_handle(), member_id, account).await?;
+        }
     }
     mark_history(&mut tx, member_id, revision, outcome, state).await?;
     tx.commit().await?;
-    tracing::info!(
-        "Trading 212 history of member {member_id}: {} operation(s), {outcome}",
-        operations.len()
-    );
+    tracing::info!("Trading 212 history of member {member_id}: {count} operation(s), {outcome}");
     if changed {
         transfers::after_import(
             &state.db,
