@@ -78,11 +78,13 @@ import type {
   CorumSessionStatus,
   SofidySessionStatus,
   BienpreterSessionStatus,
+  BricksSessionStatus,
   LouveConnectionStatus,
   LouveStartResponse,
   LouveCallback,
   SofidyAuthInitResponse,
   BienpreterAuthInitResponse,
+  BricksAuthInitResponse,
   IbkrConnectionStatus,
   SimplefinConnectionStatus,
   WiseConnectionStatus,
@@ -792,6 +794,25 @@ export const bienpreterApi = {
       .then(r => r.data),
 
   clearSession: () => api.delete('/bienpreter/session'),
+}
+
+// --- Bricks.co ---
+
+export const bricksApi = {
+  initiateAuth: (email: string, password: string) =>
+    api.post<BricksAuthInitResponse>('/bricks/auth/initiate', { email, password }).then(r => r.data),
+
+  completeAuth: (processId: string, code: string) =>
+    api.post<BricksSessionStatus>('/bricks/auth/complete', { processId, code }).then(r => r.data),
+
+  sync: () => api.post<BricksSessionStatus>('/bricks/sync').then(r => r.data),
+
+  getStatus: () =>
+    api
+      .get<BricksSessionStatus>('/bricks/status', { skipGlobalErrorRedirect: true })
+      .then(r => r.data),
+
+  clearSession: () => api.delete('/bricks/session'),
 }
 
 // --- Sofidy client space ---

@@ -13,7 +13,7 @@ import { useUpcomingInstalments } from '@/features/accounts/hooks'
 import { formatDate, localeFromLanguage, toDate } from '@/lib/utils'
 import type { CrowdfundingLoan, UpcomingCrowdfundingInstalment } from '@/types/api'
 import { lateLoans } from './late-loans'
-import { isZeroInstalment, knownAmount, loanLogoUrl, platformName } from './loan-display'
+import { PRODUCT_LABEL_KEY, isZeroInstalment, knownAmount, loanLogoUrl, platformName } from './loan-display'
 import { netInstalment } from './net-interest'
 
 /** Dozens of loans can be late at once: the late list shows five, the rest on demand. */
@@ -43,11 +43,6 @@ function storePeriod(period: Period) {
   }
 }
 
-const PRODUCT_LABEL_KEY: Record<string, string> = {
-  OPERATION: 'crowdfunding.product.OPERATION',
-  RENTAL: 'crowdfunding.product.RENTAL',
-}
-
 interface UpcomingInstalmentsCardProps {
   accountId: number
   /** The account's running loans: the late ones head the card, whether or not anything is due. */
@@ -63,8 +58,8 @@ interface UpcomingInstalmentsCardProps {
  * What the account's loans will pay, laid out like the upcoming dividends: a short list of the
  * instalments due within the chosen period, each with what it pays and when, the next few first and
  * the rest on demand; then the late loans, one line each. Nothing is estimated: the platform
- * publishes every date and amount. A 0 € instalment (capitalised interest) pays nothing and is
- * left out.
+ * publishes every date, and the amounts it knows. A 0 € instalment (capitalised interest) pays
+ * nothing and is left out.
  */
 export function UpcomingInstalmentsCard({ accountId, loans, onSelectLoan, platform, net = false }: UpcomingInstalmentsCardProps) {
   const { t, i18n } = useTranslation()

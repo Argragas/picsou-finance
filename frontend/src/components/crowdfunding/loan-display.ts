@@ -8,7 +8,7 @@ export function loanRate(loan: Pick<CrowdfundingLoan, 'ratePercent'>): string {
 }
 
 /** The platforms that write loans, by the code the API gives, to the provider name their mark is under. */
-const PLATFORM_NAMES: Record<string, string> = { PREMIERE_BRIQUE: 'La Première Brique', BIENPRETER: 'Bienprêter' }
+const PLATFORM_NAMES: Record<string, string> = { PREMIERE_BRIQUE: 'La Première Brique', BIENPRETER: 'Bienprêter', BRICKS: 'Bricks' }
 
 /**
  * The platform's name, for a mark's accessible name: its code when it is not one we name. A loan
@@ -47,6 +47,20 @@ export const LOAN_STATE_KEY: Record<LoanState, string> = {
   ONGOING: 'crowdfunding.state.ONGOING',
   LATE: 'crowdfunding.state.LATE',
   FINISHED: 'crowdfunding.state.FINISHED',
+}
+
+export const PRODUCT_LABEL_KEY: Record<string, string> = {
+  OPERATION: 'crowdfunding.product.OPERATION',
+  RENTAL: 'crowdfunding.product.RENTAL',
+  ROYALTY: 'crowdfunding.product.ROYALTY',
+}
+
+/**
+ * Whether the platform pays the capital back. Not for a royalty, a share of a project's revenue:
+ * nothing is owed, and what it is worth is its account's balance.
+ */
+export function owesCapital(loan: Pick<CrowdfundingLoan, 'product'>): boolean {
+  return loan.product !== 'ROYALTY'
 }
 
 /** The platforms that keep an account line per loan: the lines, not the loans, make the value. */

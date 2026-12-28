@@ -26,15 +26,10 @@ import { capitalCurve, curveForRange, type LoanRange } from './loan-capital'
 import { ManualLoanDialog } from './ManualLoanDialog'
 import { RepaymentsChart } from './RepaymentsChart'
 import { lastPaidMonth, loanRepaymentMonths, repaymentSeries } from './repayment-series'
-import { LOAN_STATE_KEY, isCapitalizedInterest, knownAmount, loanLogoUrl, loanRate, loanState, platformName } from './loan-display'
+import { LOAN_STATE_KEY, PRODUCT_LABEL_KEY, isCapitalizedInterest, knownAmount, loanLogoUrl, loanRate, loanState, owesCapital, platformName } from './loan-display'
 
 /** The account's periods but the day; a loan's sheet opens on its whole life (most last under two years). */
 const RANGES: readonly LoanRange[] = ['7D', '1M', '3M', 'YTD', '1Y', 'ALL']
-
-const PRODUCT_LABEL_KEY: Record<string, string> = {
-  OPERATION: 'crowdfunding.product.OPERATION',
-  RENTAL: 'crowdfunding.product.RENTAL',
-}
 
 interface LoanSheetProps {
   accountId: number
@@ -76,7 +71,7 @@ export function LoanSheet({ accountId, loanId, open, onClose, platform, canRecor
   // The interest the other way round, shown beside the one chosen.
   const otherInterest = given && givesNetInterest([given]) ? (net ? given.interestEur : given.netInterestEur) : undefined
   // The capital the loan has owed so far, ending today: the schedule below lists what is to come.
-  const history = current
+  const history = current && owesCapital(current)
     ? capitalCurve(current, current.instalments, todayMs).map(point => ({
       date: toLocalIsoDate(new Date(point.time)),
       total: point.owed,
@@ -163,8 +158,8 @@ export function LoanSheet({ accountId, loanId, open, onClose, platform, canRecor
                 className="size-11 [&_[data-slot=avatar-fallback]]:text-sm"
               />
               <div className="flex min-w-0 flex-col gap-1">
-                <Text type="label" color="secondary">{t('crowdfunding.remaining')}</Text>
-                <Text type="display-3" weight="semibold" hasTabularNumbers>{money.amount(current.remainingEur)}</Text>
+                <Text type="label" color="secondary">{t(owesCapital(current) ? 'crowdfunding.remaining' : 'crowdfunding.invested')}</Text>
+                <Text type="display-3" weight="semibold" hasTabularNumbers>{money.amount(owesCapital(current) ? current.remainingEur : current.investedEur)}</Text>
               </div>
             </div>
             <div className="flex flex-col items-end gap-1">
@@ -183,15 +178,17 @@ export function LoanSheet({ accountId, loanId, open, onClose, platform, canRecor
           {(history.length >= 2 || repaidMonths.length > 0) && (
             <div className="flex flex-col gap-4">
               {/* The account card's toggle: what the loan paid back, or what it still owes. */}
-              <SegmentedControl
-                label={t('crowdfunding.sheet.charts')}
-                value={chartView}
-                onChange={(v) => setChartView(v as 'repayments' | 'owed')}
-                layout="fill"
-              >
-                <SegmentedControlItem value="repayments" label={t('crowdfunding.history.repayments')} />
-                <SegmentedControlItem value="owed" label={t('crowdfunding.sheet.capitalCurve')} />
-              </SegmentedControl>
+              {owesCapital(current) && (
+                <SegmentedControl
+                  label={t('crowdfunding.sheet.charts')}
+                  value={chartView}
+                  onChange={(v) => setChartView(v as 'repayments' | 'owed')}
+                  layout="fill"
+                >
+                  <SegmentedControlItem value="repayments" label={t('crowdfunding.history.repayments')} />
+                  <SegmentedControlItem value="owed" label={t('crowdfunding.sheet.capitalCurve')} />
+                </SegmentedControl>
+              )}
               <SegmentedControl
                 label={t('dashboard.period')}
                 value={range}
@@ -225,7 +222,7 @@ export function LoanSheet({ accountId, loanId, open, onClose, platform, canRecor
             <FactRow label={t('crowdfunding.sheet.collectedOn')} value={formatDate(current.collectedOn, locale)} />
             <FactRow label={t('crowdfunding.sheet.maturityOn')} value={formatDate(current.maturityOn, locale)} />
             <FactRow label={t('crowdfunding.invested')} value={money.amount(current.investedEur)} />
-            <FactRow label={t('crowdfunding.capitalRepaid')} value={money.amount(current.capitalRepaidEur)} />
+            <FactRow label={t('crowdfunding.capitalRepaid')} value={owesCapital(current) ? money.amount(current.capitalRepaidEur) : '\u2014'} />
             {/* interestEur already counts the bonus and the penalty: shown apart, never added again. */}
             <FactRow
               label={t('crowdfunding.interest')}

@@ -47,6 +47,20 @@ const repaid = (partial: Partial<CrowdfundingLoan>) =>
 const table = () => within(screen.getByRole('table'))
 
 describe('CrowdfundingLoansSection', () => {
+  it('shows a royalty with its interest and no capital owed', () => {
+    render(<CrowdfundingLoansSection accountId={3} lineTickers={new Set()} loans={[loan({
+      provider: 'BRICKS', product: 'ROYALTY', ticker: undefined, ratePercent: undefined, investedEur: 200,
+      capitalRepaidEur: 0, remainingEur: 0, interestEur: 30, gainEur: 30, bonusEur: 0,
+    })]} />)
+
+    const row = within(table().getByText('Projet Alpha').closest('tr')!)
+    expect(row.getByText(/200\.00/)).toBeInTheDocument()
+    expect(row.getAllByText(/30\.00/)).toHaveLength(2)
+    // The rate, the capital repaid and the capital owed.
+    expect(row.getAllByText('\u2014')).toHaveLength(3)
+    expect(row.queryByText(/(^|\D)0\.00/)).not.toBeInTheDocument()
+  })
+
   it('lists a running loan with its rate, its amounts and its gain', () => {
     render(<CrowdfundingLoansSection accountId={3} loans={[loan({})]} />)
 

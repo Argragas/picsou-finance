@@ -1777,6 +1777,26 @@ export type BienpreterSessionStatus = SidecarSessionStatusOf<BienpreterErrorCode
 /** Bienprêter asks for a code only when the member turned the second factor on. */
 export type BienpreterAuthInitResponse = SidecarAuthInitResponse<'CODE'>
 
+export type BricksErrorCode =
+  | 'INVALID_CREDENTIALS'
+  | 'CAPTCHA_BLOCKED'
+  | 'INVALID_OTP'
+  | 'MFA_TYPE_UNSUPPORTED'
+  | 'AUTH_ATTEMPT_EXPIRED'
+  | 'SESSION_EXPIRED'
+  | 'RATE_LIMITED'
+  | 'INVALID_SESSION_STATE'
+  | 'PORTFOLIO_INCOMPLETE'
+  | 'UPSTREAM_FORMAT_CHANGED'
+  | 'UPSTREAM_UNAVAILABLE'
+  | 'INVALID_DATA'
+  | 'INTERNAL_ERROR'
+
+export type BricksSessionStatus = SidecarSessionStatusOf<BricksErrorCode>
+
+/** Bricks e-mails a code, except to an account without a second factor. */
+export type BricksAuthInitResponse = SidecarAuthInitResponse<'OTP'>
+
 export type SofidySessionStatus = SidecarSessionStatusOf<SofidyErrorCode>
 
 /**

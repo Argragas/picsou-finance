@@ -37,6 +37,7 @@ pub enum SidecarProvider {
     Revolut,
     PremiereBrique,
     Bienpreter,
+    Bricks,
 }
 
 impl SidecarProvider {
@@ -46,6 +47,7 @@ impl SidecarProvider {
         Self::Revolut,
         Self::PremiereBrique,
         Self::Bienpreter,
+        Self::Bricks,
     ];
 
     pub const fn key_prefix(self) -> &'static str {
@@ -55,17 +57,18 @@ impl SidecarProvider {
             Self::Revolut => "revolut",
             Self::PremiereBrique => "premiere-brique",
             Self::Bienpreter => "bienpreter",
+            Self::Bricks => "bricks",
         }
     }
 
     /// A crowdlending wallet, whose rows are of a kind: `TRANSFER`, `LOAN`, `INCOME` or `TAX`.
     const fn is_crowdlending(self) -> bool {
-        matches!(self, Self::PremiereBrique | Self::Bienpreter)
+        matches!(self, Self::PremiereBrique | Self::Bienpreter | Self::Bricks)
     }
 }
 
 /// Whether `key` carries a sidecar provider prefix (`"bnp:"`, `"bourso:"`, `"revolut:"`,
-/// `"premiere-brique:"`, `"bienpreter:"`), derived from [`SidecarProvider::ALL`].
+/// `"premiere-brique:"`, `"bienpreter:"`, `"bricks:"`), derived from [`SidecarProvider::ALL`].
 pub fn is_sidecar_key(key: &str) -> bool {
     SidecarProvider::ALL.iter().any(|provider| {
         key.strip_prefix(provider.key_prefix())
@@ -335,6 +338,7 @@ mod tests {
                 SidecarProvider::Revolut => 2,
                 SidecarProvider::PremiereBrique => 3,
                 SidecarProvider::Bienpreter => 4,
+                SidecarProvider::Bricks => 5,
             };
             assert!(seen.insert(variant_id), "duplicate entry for {provider:?}");
             let prefix = provider.key_prefix();
@@ -349,7 +353,7 @@ mod tests {
                 "expected synthetic key for {prefix} to be recognised"
             );
         }
-        assert_eq!(seen.len(), 5);
+        assert_eq!(seen.len(), 6);
     }
 
     #[test]

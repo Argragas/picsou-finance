@@ -245,15 +245,18 @@ string_enum!(
     LoanProvider {
         PremiereBrique = "PREMIERE_BRIQUE",
         Bienpreter = "BIENPRETER",
+        Bricks = "BRICKS",
         Manual = "MANUAL",
     }
 );
 
 string_enum!(
-    /// A crowdfunding loan's product (`crowdfunding_loan.product`, no CHECK).
+    /// A crowdfunding loan's product (`crowdfunding_loan.product`, no CHECK). `ROYALTY`: a share
+    /// of a project's revenue, without rate, schedule or capital owed.
     LoanProduct {
         Operation = "OPERATION",
         Rental = "RENTAL",
+        Royalty = "ROYALTY",
     }
 );
 

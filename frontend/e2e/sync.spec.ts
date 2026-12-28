@@ -39,6 +39,7 @@ test.describe('Connections page', () => {
       'Sofidy',
       'La Première Brique',
       'Bienprêter',
+      'Bricks',
       'Louve Invest',
       'Actual Budget',
       'Finary',

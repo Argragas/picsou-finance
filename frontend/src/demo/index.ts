@@ -2047,6 +2047,7 @@ handlers.set(key('POST', '/amex/webview/cancel/:processId'), () => ({
 handlers.set(key('GET', '/corum/status'), () => demoIdleSidecar)
 handlers.set(key('GET', '/sofidy/status'), () => demoIdleSidecar)
 handlers.set(key('GET', '/bienpreter/status'), () => demoIdleSidecar)
+handlers.set(key('GET', '/bricks/status'), () => demoIdleSidecar)
 // La Première Brique — one sign-in call, no second factor: Connect ends on an active session.
 let demoPremiereBriqueStatus: Record<string, unknown> = demoIdleSidecar
 const activateDemoPremiereBrique = () => {

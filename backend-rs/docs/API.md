@@ -1862,7 +1862,8 @@ quantity`. The per-line figures therefore still add up to the holding's own cost
 - **Auth:** Required
 
 The loans of a crowdfunding account, running and finished, as its platform last reported them
-(La Première Brique and Bienprêter). **Empty** for an account with none. Every figure is gross of
+(La Première Brique, Bienprêter and Bricks). `product` is `OPERATION`, `RENTAL` or `ROYALTY` (Bricks:
+a share of a project's revenue, which owes no capital, so `remainingEur` is 0). **Empty** for an account with none. Every figure is gross of
 tax but the `net*` fields, and computed on read from the stored loan and its schedule.
 
 **`interestEur` is always the total**, in every response of these three routes, for a loan as for
@@ -1895,7 +1896,8 @@ gives none (a loan may also have no schedule at all). `remainingEur` is invested
 as interest: `interestEur` adds up the interest, bonus and penalty of the paid instalments,
 `bonusEur` and `penaltyEur` are the parts of it they make up, `gainEur` equals `interestEur` and
 `gainPercent` is (gain ÷ invested) × 100, in percent (absent when nothing was invested). `realizedEur`, on a
-repaid loan only and when at least one of its paid instalments was read, is repaid capital + `interestEur` − invested. `late` is set by the last import, as LPB's
+repaid loan only and when at least one of its paid instalments was read, is repaid capital + `interestEur` − invested; absent for a Bricks contract that
+ended without its whole capital, since what it gave back is unknown. `late` is set by the last import, as LPB's
 list of late loans has it: on that day, an instalment still scheduled was past due and the loan had
 gone into extension. On a late loan, `lateSince` is the due date of its oldest overdue instalment
 or, with none, of its first instalment in extension already due (else its oldest instalment past
@@ -2787,8 +2789,8 @@ when the member turned the second factor on.
 
 One session per member, kept by the `bricks-auth` sidecar (Camoufox) as the browser's cookies,
 encrypted. Bricks e-mails a code at every sign-in, so no password is stored and nothing signs in
-again on its own. An import writes one `CROWDFUNDING` account per contract and the wallet as a
-`CHECKING` account. See [`docs/features/bricks.md`](../../docs/features/bricks.md).
+again on its own. An import writes one `CROWDFUNDING` account per contract, with its loan
+(`GET /api/accounts/{id}/loans`), and the wallet as a `CHECKING` account with its transactions. See [`docs/features/bricks.md`](../../docs/features/bricks.md).
 
 #### `POST /api/bricks/auth/initiate`
 
