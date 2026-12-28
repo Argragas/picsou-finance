@@ -31,7 +31,7 @@ external id is `t212_<account id>`.
 | Trading 212 | Picsou |
 |---|---|
 | position, `walletImpact.currentValue` and `totalCost` | line under its ISIN, value in euros, gain = value − cost |
-| `cash.availableToTrade + inPies + reservedForOrders` | cash |
+| `cash.availableToTrade + inPies + reservedForOrders`, plus what `totalValue` counts beyond them and the investments | cash |
 | order with a `TRADE` fill | `BUY` / `SELL`, id `fill-<fill id>` |
 | dividend | `DIVIDEND`, id `div-<reference>` |
 | `DEPOSIT`, `WITHDRAW`, `TRANSFER` | `TRANSFER`, id `tx-<reference>` |
@@ -63,6 +63,8 @@ external id is `t212_<account id>`.
 - **Corporate actions are skipped** (splits, spin-offs, stock dividends): the position counts them, no operation
   shows them. The log gives their number.
 - **An account in another currency than the euro is refused** (`UNSUPPORTED_CURRENCY`).
+- **The money set aside for the card has no field of its own.** It is worked out as `totalValue − investments.currentValue
+  − listed cash`, all three from one answer. A negative difference is ignored.
 - **No past curve**: the balance history starts on the day of the connection.
 - Positions missing from an answer while the summary says money is invested: `PORTFOLIO_INCOMPLETE`, nothing
   is written.

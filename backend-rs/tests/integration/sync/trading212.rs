@@ -308,6 +308,27 @@ async fn a_key_without_a_secret_is_sent_alone() {
 }
 
 #[tokio::test]
+async fn cash_that_only_the_total_counts_is_imported() {
+    let t = T212::start().await;
+    let mut with_card = summary("EUR", 900);
+    with_card["totalValue"] = json!(1060);
+    t.on(SUMMARY, ok(with_card)).await;
+    t.on(POSITIONS, ok(positions())).await;
+    t.history().await;
+    assert_eq!(t.connect().await.status, StatusCode::NO_CONTENT);
+    t.settled().await;
+    let (id, balance, _) = t.account().await.expect("an account");
+    assert_eq!(balance, d("1060"));
+    let cash: Option<Decimal> =
+        picsou::db::query_scalar("SELECT cash_balance FROM account WHERE id = $1")
+            .bind(id)
+            .fetch_one(&t.app.state.db)
+            .await
+            .unwrap();
+    assert_eq!(cash, Some(d("160")));
+}
+
+#[tokio::test]
 async fn another_member_sees_neither_the_connection_nor_the_account() {
     let t = T212::start().await;
     t.portfolio().await;

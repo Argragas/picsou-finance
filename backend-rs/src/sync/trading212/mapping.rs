@@ -38,11 +38,16 @@ pub(super) fn account(summary: &Summary, positions: &[Position]) -> AppResult<Sn
     if holdings.is_empty() && invested.is_some_and(|value| value > Decimal::ZERO) {
         return Err(incomplete());
     }
-    let cash = amount(
-        summary.cash.available_to_trade
-            + summary.cash.in_pies.unwrap_or_default()
-            + summary.cash.reserved_for_orders.unwrap_or_default(),
-    );
+    let listed = summary.cash.available_to_trade
+        + summary.cash.in_pies.unwrap_or_default()
+        + summary.cash.reserved_for_orders.unwrap_or_default();
+    // The money set aside for the card has no field: only the total counts it. The three figures
+    // come from one answer, so no market move is in the difference.
+    let set_aside = summary
+        .total_value
+        .zip(invested)
+        .map(|(total, invested)| (total - invested - listed).max(Decimal::ZERO));
+    let cash = amount(listed + set_aside.unwrap_or_default());
     let balance = holdings.iter().map(|h| h.value.0).sum::<Decimal>() + cash.0;
     // A market moves by less than this between two requests: more says a part was misread.
     if let Some(total) = summary.total_value
