@@ -423,7 +423,7 @@ async def _close(state: dict[str, Any]) -> None:
 
 async def launch(brand: Brand) -> dict[str, Any]:
     """A guarded Camoufox page on the brand's hosts. Imported late: tests never need the browser."""
-    from camoufox.async_api import AsyncCamoufox
+    from picsou_sidecar.camoufox import AsyncCamoufox
 
     state: dict[str, Any] = {"brand": brand, "created_at": time.time()}
     try:
