@@ -258,12 +258,13 @@ export function PremiereBriqueLogo({ className }: LogoProps) {
   )
 }
 
-/** Bienprêter — monochrome emblem: a coin above an open hand. */
+/** Bienprêter — its three-petal mark from public/providers/bienpreter.svg, told apart by opacity. */
 export function BienpreterLogo({ className }: LogoProps) {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M12 3a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z" />
-      <path d="M3 14h4l3 2h4.5a1.5 1.5 0 0 1 0 3H11v1h4.5l4.3-3.2a1.4 1.4 0 0 1 1.7 2.2L16 23H8l-2-1.5H3V14Z" />
+    <svg viewBox="0 0 80 80" fill="currentColor" className={className} aria-hidden="true">
+      <path opacity="0.75" d="M72.7,39.7c-5.2,7.7-14,11.7-22.8,11.1c-3.7-0.3-7.5-1.3-11-3.4c-3.5-2-6.3-4.7-8.4-7.8 c-0.3,0.5-0.7,1-1,1.6c-4.4,7.6-4.4,16.5-0.8,23.9c2.1,4.4,5.6,8.2,10.1,10.8c12.2,7,27.7,2.9,34.7-9.3 C78.6,58,77.9,47.5,72.7,39.7z" />
+      <path d="M29.6,41.2c0.3-0.5,0.6-1.1,1-1.6 c4.5-6.7,11.7-10.6,19.3-11.1c-2.1-4.4-5.6-8.2-10.1-10.8c-3.5-2-7.2-3.1-11-3.4C19.4,13.8,10,18.4,5,27c-7,12.2-2.9,27.7,9.3,34.7 c4.5,2.6,9.6,3.7,14.4,3.3C25.2,57.8,25.2,48.8,29.6,41.2z" />
+      <path opacity="0.5" d="M64.4,3.4c-12.2-7-27.7-2.9-34.7,9.3 c-0.3,0.5-0.6,1.1-0.9,1.6c3.7,0.3,7.5,1.3,11,3.4c4.5,2.6,8,6.4,10.1,10.8c3.3,6.8,3.6,15,0.1,22.3c8.8,0.6,17.6-3.4,22.8-11.1 c0.3-0.5,0.7-1,1-1.6C80.7,26,76.5,10.5,64.4,3.4z" />
     </svg>
   )
 }
