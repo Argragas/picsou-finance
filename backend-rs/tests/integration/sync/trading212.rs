@@ -695,3 +695,162 @@ async fn the_database_stays_writable_while_the_api_answers() {
     let connected = stays_writable_while(&t.app.state.db, &asked, t.connect()).await;
     assert_eq!(connected.status, StatusCode::NO_CONTENT);
 }
+
+/// The stored points of an account, by day.
+async fn curve(t: &T212, external_id: &str) -> Vec<(String, Decimal)> {
+    let points: Vec<(chrono::NaiveDate, Decimal)> = picsou::db::query_as(
+        "SELECT s.date, s.balance FROM balance_snapshot s JOIN account a ON a.id = s.account_id \
+         WHERE a.member_id = $1 AND a.external_account_id = $2 ORDER BY s.date",
+    )
+    .bind(t.member)
+    .bind(external_id)
+    .fetch_all(&t.app.state.db)
+    .await
+    .unwrap();
+    let days = points.into_iter();
+    days.map(|(day, value)| (day.to_string(), value)).collect()
+}
+
+/// The API of a portfolio with 100 euros of free cash, whose money came in one deposit.
+async fn answers(t: &T212, total: i64, deposit: i64, orders: Vec<Value>) {
+    let mut answer = summary("EUR", 900);
+    answer["totalValue"] = json!(total);
+    t.on(SUMMARY, ok(answer)).await;
+    t.on(POSITIONS, ok(positions())).await;
+    let deposit = movement("m1", "DEPOSIT", deposit);
+    t.on(MOVEMENTS, page(json!([deposit]))).await;
+    t.on(ORDERS, page(json!(orders))).await;
+    t.on(DIVIDENDS, page(json!([]))).await;
+}
+
+async fn past_prices(t: &T212) {
+    for day in 5..15 {
+        picsou::db::query(
+            "INSERT INTO price_snapshot (ticker, date, price_eur) VALUES ($1, $2, 90)",
+        )
+        .bind("GB00FAKE0011")
+        .bind(chrono::NaiveDate::from_ymd_opt(2026, 1, day).unwrap())
+        .execute(&t.app.state.db)
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn the_history_draws_the_days_before_the_connection() {
+    // The card's money, what was paid in, and each account's value on some days. The amounts are
+    // 2 euros apart, as when an order leaves its taxes out.
+    for (card, deposit, securities, cash) in [
+        (
+            60,
+            966,
+            [None, Some("900"), Some("1000")],
+            ["966", "162", "60"],
+        ),
+        (0, 906, [None, Some("1002"), Some("1000")], ["", "", ""]),
+    ] {
+        let t = T212::start().await;
+        answers(
+            &t,
+            1000 + card,
+            deposit,
+            vec![fill(1, "BUY", "GB00FAKE0011", 804)],
+        )
+        .await;
+        past_prices(&t).await;
+        t.connect().await;
+        assert_eq!(t.settled().await["historyStatus"], "COMPLETE");
+
+        let ids = ["t212_1000001", "t212_1000001-card"];
+        let drawn = [curve(&t, ids[0]).await, curve(&t, ids[1]).await];
+        let on = |curve: &[(String, Decimal)], day: &str| {
+            curve.iter().find(|(date, _)| date == day).map(|p| p.1)
+        };
+        let days = ["2026-01-02", "2026-01-05", "2026-01-15"];
+        for ((day, worth), on_card) in days.iter().zip(securities).zip(cash) {
+            assert_eq!(on(&drawn[0], day), worth.map(d), "securities on {day}");
+            let on_card = (!on_card.is_empty()).then(|| d(on_card));
+            assert_eq!(on(&drawn[1], day), on_card, "card on {day}");
+        }
+        t.sync().await;
+        t.settled().await;
+        assert_eq!([curve(&t, ids[0]).await, curve(&t, ids[1]).await], drawn);
+    }
+}
+
+#[tokio::test]
+async fn a_history_that_misses_the_cash_or_a_split_draws_no_past_day() {
+    let split = || {
+        let mut split = fill(2, "BUY", "GB00FAKE0011", 1);
+        split["fill"]["type"] = json!("STOCK_SPLIT");
+        split
+    };
+    // The card's money, what was paid in and the orders.
+    for (card, deposit, orders) in [
+        // 147 euros moved for 100 of cash: more than the taxes of the order can explain.
+        (0, 951, vec![fill(1, "BUY", "GB00FAKE0011", 804)]),
+        (60, 1011, vec![fill(1, "BUY", "GB00FAKE0011", 804)]),
+        (60, 966, vec![split(), fill(1, "BUY", "GB00FAKE0011", 804)]),
+    ] {
+        let t = T212::start().await;
+        answers(&t, 1000 + card, deposit, orders).await;
+        past_prices(&t).await;
+        t.connect().await;
+        assert_eq!(t.settled().await["historyStatus"], "COMPLETE");
+        assert_eq!(curve(&t, "t212_1000001").await.len(), 1);
+        assert!(curve(&t, "t212_1000001-card").await.len() <= 1);
+    }
+}
+
+#[tokio::test]
+async fn a_card_opened_later_starts_without_the_free_cash_the_account_already_counted() {
+    let t = T212::start().await;
+    answers(&t, 1000, 966, vec![fill(1, "BUY", "GB00FAKE0011", 804)]).await;
+    past_prices(&t).await;
+    t.connect().await;
+    t.settled().await;
+    // Connected five days before the card is known.
+    picsou::db::query("UPDATE account SET created_at = $1 WHERE external_account_id = $2")
+        .bind(
+            "2026-01-10T10:00:00Z"
+                .parse::<chrono::DateTime<chrono::Utc>>()
+                .unwrap(),
+        )
+        .bind("t212_1000001")
+        .execute(&t.app.state.db)
+        .await
+        .unwrap();
+    t.server.reset().await;
+    answers(&t, 1060, 966, vec![fill(1, "BUY", "GB00FAKE0011", 804)]).await;
+    t.sync().await;
+    t.settled().await;
+    let card = curve(&t, "t212_1000001-card").await;
+    let on = |day: &str| card.iter().find(|(date, _)| date == day).map(|p| p.1);
+    assert_eq!(on("2026-01-09"), Some(d("162")), "all the cash");
+    assert_eq!(
+        on("2026-01-10"),
+        Some(d("62")),
+        "less the 100 of the account"
+    );
+    // Free cash spent later on moves neither account's days before.
+    let drawn = [curve(&t, "t212_1000001").await, card];
+    t.app.clock.advance(std::time::Duration::from_secs(600));
+    t.server.reset().await;
+    let mut spent = summary("EUR", 900);
+    spent["cash"] = json!({"availableToTrade": 20, "inPies": 0, "reservedForOrders": 0});
+    spent["totalValue"] = json!(980);
+    t.on(SUMMARY, ok(spent)).await;
+    t.on(POSITIONS, ok(positions())).await;
+    let moved = [
+        movement("m2", "WITHDRAW", -80),
+        movement("m1", "DEPOSIT", 966),
+    ];
+    t.on(MOVEMENTS, page(json!(moved))).await;
+    let bought = fill(1, "BUY", "GB00FAKE0011", 804);
+    t.on(ORDERS, page(json!([bought]))).await;
+    t.on(DIVIDENDS, page(json!([]))).await;
+    t.sync().await;
+    t.settled().await;
+    let again = curve(&t, "t212_1000001").await;
+    assert_eq!(again[..again.len() - 1], drawn[0][..drawn[0].len() - 1]);
+}

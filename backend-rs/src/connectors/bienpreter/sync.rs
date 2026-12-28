@@ -10,6 +10,7 @@ use serde_json::json;
 
 use super::{loans, wallet};
 use crate::AppState;
+use crate::connectors::past_days;
 use crate::connectors::sidecar::flow::{self, Login};
 use crate::connectors::sidecar::portfolio::{self, PortfolioAccount};
 use crate::connectors::sidecar::template::error;
@@ -35,6 +36,8 @@ const WALLET_ID: &str = "bienpreter_wallet";
 const COLOR: &str = "#0f766e";
 /// One request per contract and one per ten operations: about a minute on a large account.
 const PORTFOLIO_TIMEOUT: Duration = Duration::from_secs(300);
+/// The operations are only imported when they add up to the balance to the cent.
+const PAST_DAYS_TOLERANCE: Decimal = Decimal::from_parts(1, 0, 0, false, 2);
 const LOGIN: Login = Login {
     timeout: Duration::from_secs(120),
     initiate_message: "Could not initiate Bienprêter authentication",
@@ -242,6 +245,12 @@ async fn write_loans(
             synced_at,
         )
         .await?;
+        let operations = answer.operations.as_deref();
+        if let Some(moves) = operations.and_then(|o| wallet::capital_moves(o, &answer.contracts)) {
+            let closing =
+                past_days::closing(moves, value, PAST_DAYS_TOLERANCE, state.clock.today());
+            past_days::write(state, conn, &account, closing.as_ref()).await?;
+        }
     }
     Ok(())
 }
@@ -306,5 +315,8 @@ async fn write_wallet(
         "Bienprêter imported {inserted} wallet transactions (account={})",
         account.id
     );
-    Ok(())
+    let moves = operations.iter().map(|o| (o.date, o.amount_eur));
+    let today = state.clock.today();
+    let closing = past_days::closing(moves, answer.wallet_eur, PAST_DAYS_TOLERANCE, today);
+    past_days::write(state, conn, &account, closing.as_ref()).await
 }

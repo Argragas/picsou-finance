@@ -231,6 +231,17 @@ pub(super) fn operations(history: &History, zone: Tz) -> Vec<SnapshotTransaction
     found.finish()
 }
 
+/// Whether a line was split: its trades then count other units than its prices, and no operation says
+/// how many.
+pub(super) fn has_split(history: &History) -> bool {
+    let fills = history
+        .orders
+        .iter()
+        .flatten()
+        .filter_map(|o| o.fill.as_ref());
+    fills.into_iter().any(|fill| fill.kind.contains("SPLIT"))
+}
+
 /// The cash movements, oldest first. `on_card` says they are the statement of the card's account.
 pub(super) fn movements(history: &History, zone: Tz, on_card: bool) -> Vec<SnapshotTransaction> {
     let mut found = Operations::default();

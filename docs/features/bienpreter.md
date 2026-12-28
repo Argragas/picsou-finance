@@ -72,7 +72,10 @@ choice, always gross. The net amounts are the site's own, never computed by Pics
 - The API gives no late flag: a loan is late once an unpaid instalment's date is past. No late loan was
   available to compare with.
 - An empty list of contracts for a member who has loans is refused (`PORTFOLIO_INCOMPLETE`).
-- The account's past curve is not rebuilt: it starts at the first import.
+- Both accounts' curves go back to the first operation. The days before the account was created are worked
+  out from the operations (`connectors::past_days`): the wallet from all of them, the loans from the capital
+  lent, repaid and sold. Nothing is drawn when they miss today's value by more than a cent, or when a
+  repayment could not be split. From the first import on, each sync writes the value it read.
 - The page asking for a code, a withdrawal and a late loan were never seen. The code form is read as
   served.
 - The operations are read again in full at every sync, one request per ten: up to 500 pages.

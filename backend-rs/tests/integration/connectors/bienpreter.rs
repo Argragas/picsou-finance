@@ -750,3 +750,56 @@ async fn disconnecting_keeps_the_accounts_and_reads_never_write_to_the_site() {
             || path.starts_with("/api/v1/contracts")
     }));
 }
+
+/// The stored points of an account, by day.
+async fn curve(w: &World, external_id: &str) -> HashMap<String, Decimal> {
+    let points: Vec<(chrono::NaiveDate, Decimal)> = picsou::db::query_as(
+        "SELECT s.date, s.balance FROM balance_snapshot s JOIN account a ON a.id = s.account_id \
+         WHERE a.member_id = $1 AND a.external_account_id = $2",
+    )
+    .bind(w.member_id)
+    .bind(external_id)
+    .fetch_all(&w.app.state.db)
+    .await
+    .unwrap();
+    let days = points.into_iter();
+    days.map(|(day, value)| (day.to_string(), value)).collect()
+}
+
+#[tokio::test]
+async fn the_first_import_draws_the_days_before_it() {
+    let w = World::new(site()).await;
+    w.connect().await;
+    let (loans, wallet) = (
+        curve(&w, "bienpreter_loans").await,
+        curve(&w, "bienpreter_wallet").await,
+    );
+    let on = |curve: &HashMap<String, Decimal>, day: &str| curve.get(day).copied();
+    for (day, lent, cash) in [
+        ("2025-10-28", None, None),
+        ("2025-10-29", None, Some("500")),
+        ("2025-10-31", None, Some("2000")),
+        ("2025-11-01", Some("1800"), Some("200")),
+        ("2025-12-25", Some("1800"), Some("220")),
+        ("2026-01-05", Some("1700"), Some("332.28")),
+        ("2026-01-14", Some("1400"), Some("634.78")),
+        ("2026-01-15", Some("1400"), Some("634.78")),
+    ] {
+        assert_eq!(on(&loans, day), lent.map(d), "loans on {day}");
+        assert_eq!(on(&wallet, day), cash.map(d), "wallet on {day}");
+    }
+    // The same operations again draw the same days.
+    w.sync().await;
+    assert_eq!(curve(&w, "bienpreter_loans").await, loans);
+    assert_eq!(curve(&w, "bienpreter_wallet").await, wallet);
+}
+
+#[tokio::test]
+async fn operations_that_miss_the_balance_draw_no_past_day() {
+    let mut site = site();
+    site.drift = d("5");
+    let w = World::new(site).await;
+    w.connect().await;
+    assert_eq!(curve(&w, "bienpreter_loans").await.len(), 1);
+    assert_eq!(curve(&w, "bienpreter_wallet").await.len(), 1);
+}

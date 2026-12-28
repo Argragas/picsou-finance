@@ -8,6 +8,7 @@ pub mod ibkr;
 pub mod louve;
 pub mod member_sync;
 pub mod simplefin;
+pub mod trade_prices;
 pub mod trading212;
 pub mod wallets;
 pub mod wise;

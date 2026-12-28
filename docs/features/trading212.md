@@ -71,7 +71,15 @@ external id is `t212_<account id>`; the money of the card is a second account (s
   none is stored meanwhile, and the sync after its restoration brings them.
 - **A payment by card is a `WITHDRAW`**: a date and an amount, without the merchant. A real withdrawal looks the
   same; it is paired as a transfer when it reached another account of the member.
-- **No past curve**: the balance history starts on the day of the connection.
+- **The days before the connection are worked out** once the whole history is read: the securities from the
+  trades at the prices of then (`ledger::reconstruct`), the cash from every operation
+  (`connectors::past_days`). The API never says how the cash was shared between the card and the account:
+  before the connection all of it is drawn on the card when there is one, else with the securities, whose
+  days start at the first trade. The
+  operations may miss the cash by up to 1% of the amounts traded, which covers taxes left out of `netValue`;
+  further off, or when the key cannot read a part of the history, no past cash or securities day is drawn.
+  A day on which a line held has no price is left out, and no past day is drawn after a split: its
+  trades count other units than its prices. Other corporate actions leave the curve short of the units they gave.
 - Positions missing from an answer while the summary says money is invested: `PORTFOLIO_INCOMPLETE`, nothing
   is written.
 - A key replaced or removed during an import: `revision` no longer matches, and the import writes nothing.
