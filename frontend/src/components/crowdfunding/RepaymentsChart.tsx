@@ -10,13 +10,15 @@ import { capitalizeFirst, localeFromLanguage } from '@/lib/utils'
 import { hasPayment, type RepaymentBar } from './repayment-series'
 
 /**
- * What the loans paid back each month, capital (deep) under gross gains (light), on the same chart
+ * What the loans paid back each month, capital (deep) under gains (light), on the same chart
  * primitives as the account's other charts: container, axes, money tooltip, palette.
  */
-export function RepaymentsChart({ bars, lastPaidMonth }: {
+export function RepaymentsChart({ bars, lastPaidMonth, net = false }: {
   bars: RepaymentBar[]
   /** `YYYY-MM` of the last month anything was paid back, over the whole life; null when never. */
   lastPaidMonth: string | null
+  /** The gains are net of tax. */
+  net?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const money = useMoney()
@@ -28,7 +30,7 @@ export function RepaymentsChart({ bars, lastPaidMonth }: {
 
   const chartConfig = {
     capital: { label: t('crowdfunding.history.capital'), color: 'var(--chart-1)' },
-    gain: { label: t('crowdfunding.history.gain'), color: 'var(--chart-4)' },
+    gain: { label: t(net ? 'crowdfunding.history.netGain' : 'crowdfunding.history.gain'), color: 'var(--chart-4)' },
   } satisfies ChartConfig
 
   if (!bars.some(bar => hasPayment({ capitalEur: bar.capital, gainEur: bar.gain, capitalPartial: bar.capitalPartial, gainPartial: bar.gainPartial }))) {

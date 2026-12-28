@@ -180,3 +180,4 @@
 180	184	sg sidecar session	SQL	V184__sg_sidecar_session.sql	93463708	t
 181	185	recurring due margin	SQL	V185__recurring_due_margin.sql	-1123141400	t
 182	186	bienpreter sidecar session	SQL	V186__bienpreter_sidecar_session.sql	-903641032	t
+183	187	crowdfunding net interest	SQL	V187__crowdfunding_net_interest.sql	1364157966	t

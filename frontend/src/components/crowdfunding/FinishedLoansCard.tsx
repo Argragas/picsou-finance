@@ -12,6 +12,7 @@ import { useWidthTier } from '@/hooks/use-width-tier'
 import { signedAmountClass } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import type { CrowdfundingLoan } from '@/types/api'
+import { InterestBasisControl } from './InterestBasisControl'
 import { loanRate } from './loan-display'
 
 type FinishedSortKey = 'name' | 'rate' | 'invested' | 'repaid' | 'interest' | 'realized'
@@ -36,8 +37,12 @@ type Row = { key: string; loan: CrowdfundingLoan }
 interface FinishedLoansCardProps {
   /** The repaid loans only. */
   loans: CrowdfundingLoan[]
-  /** Set when no card above already says the figures are gross. */
-  showGrossNote?: boolean
+  /** Set when no card above already says whether the figures are gross or net. */
+  showBasis?: boolean
+  /** The interest reads net of tax: the member's choice, on a platform that gives it. */
+  net?: boolean
+  /** The platform gives the net interest: the member may choose. */
+  givesNet?: boolean
   onSelect: (loanId: number) => void
 }
 
@@ -46,7 +51,7 @@ interface FinishedLoansCardProps {
  * once a loan is repaid it leaves the positions, and its result would vanish with it. Renders
  * nothing until a loan is finished.
  */
-export function FinishedLoansCard({ loans, showGrossNote = false, onSelect }: FinishedLoansCardProps) {
+export function FinishedLoansCard({ loans, showBasis = false, net = false, givesNet = false, onSelect }: FinishedLoansCardProps) {
   const { t } = useTranslation()
   const [measure, tier] = useWidthTier<HTMLDivElement>()
   const wide = tier === 'wide'
@@ -142,10 +147,12 @@ export function FinishedLoansCard({ loans, showGrossNote = false, onSelect }: Fi
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div>
           <Heading level={2}>{t('crowdfunding.finished.title')}</Heading>
-          {showGrossNote && (
-            <Text type="supporting" color="secondary" className="mt-1 block">{t('crowdfunding.grossNote')}</Text>
+          {showBasis && (
+            <Text type="supporting" color="secondary" className="mt-1 block">{t(net ? 'crowdfunding.netNote' : 'crowdfunding.grossNote')}</Text>
           )}
         </div>
+        <div className="flex flex-wrap items-center gap-3">
+        {showBasis && givesNet && <InterestBasisControl />}
         <div
           className={cn('flex items-center gap-1.5 font-medium tabular-nums', total != null && signedAmountClass(total))}
           data-testid="finished-total"
@@ -158,6 +165,7 @@ export function FinishedLoansCard({ loans, showGrossNote = false, onSelect }: Fi
               <CurrencyDisplay value={total} showSign />
             </>
           )}
+        </div>
         </div>
       </div>
       <div ref={measure} className="mt-3">

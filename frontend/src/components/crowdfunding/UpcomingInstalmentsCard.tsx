@@ -14,6 +14,7 @@ import { formatDate, localeFromLanguage, toDate } from '@/lib/utils'
 import type { CrowdfundingLoan, UpcomingCrowdfundingInstalment } from '@/types/api'
 import { lateLoans } from './late-loans'
 import { isZeroInstalment, knownAmount, loanLogoUrl, platformName } from './loan-display'
+import { netInstalment } from './net-interest'
 
 /** Dozens of loans can be late at once: the late list shows five, the rest on demand. */
 const FIRST_ROWS = 5
@@ -54,6 +55,8 @@ interface UpcomingInstalmentsCardProps {
   onSelectLoan: (loanId: number) => void
   /** The account's platform, named on a loan entered by hand. */
   platform?: string | null
+  /** The interest reads net of tax: the member's choice, on a platform that gives it. */
+  net?: boolean
 }
 
 /**
@@ -63,7 +66,7 @@ interface UpcomingInstalmentsCardProps {
  * publishes every date and amount. A 0 € instalment (capitalised interest) pays nothing and is
  * left out.
  */
-export function UpcomingInstalmentsCard({ accountId, loans, onSelectLoan, platform }: UpcomingInstalmentsCardProps) {
+export function UpcomingInstalmentsCard({ accountId, loans, onSelectLoan, platform, net = false }: UpcomingInstalmentsCardProps) {
   const { t, i18n } = useTranslation()
   const locale = localeFromLanguage(i18n.resolvedLanguage ?? i18n.language)
   const [period, setPeriod] = useState<Period>(storedPeriod)
@@ -75,7 +78,8 @@ export function UpcomingInstalmentsCard({ accountId, loans, onSelectLoan, platfo
   const hasSchedule = late.length > 0 || loans.some(loan => loan.nextDueOn != null)
   const query = useUpcomingInstalments(accountId, period, hasSchedule)
   // Demo mode answers `{}` to an endpoint it does not know.
-  const rows = Array.isArray(query.data) ? query.data : []
+  const given = Array.isArray(query.data) ? query.data : []
+  const rows = net ? given.map(netInstalment) : given
   const byId = new Map(loans.map(loan => [loan.id, loan]))
   // Only the positions' instalments: a loan whose line the account no longer holds (repaid on the
   // platform before the import says so) is not listed above, nor counted here.

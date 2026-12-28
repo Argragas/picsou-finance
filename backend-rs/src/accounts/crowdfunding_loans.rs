@@ -1,6 +1,6 @@
 //! The loans of a crowdfunding account, read for its positions, its finished loans, its coming
 //! instalments and a loan's own page. What the platform reports is stored
-//! (`ledger::crowdfunding_loans`); everything below is computed on each read, gross of tax.
+//! (`ledger::crowdfunding_loans`); everything below is computed on each read, gross of tax but the `net_*` fields.
 
 use std::collections::HashMap;
 
@@ -98,6 +98,9 @@ pub struct LoanSummary {
     /// Gain ÷ invested, in percent; absent when nothing was invested.
     #[serde(with = "crate::accounts::jdecimal::option")]
     pub gain_percent: Option<Decimal>,
+    /// `interest_eur` net of tax; absent unless the platform gives it for every paid instalment.
+    #[serde(with = "crate::accounts::jdecimal::option")]
+    pub net_interest_eur: Option<Decimal>,
     /// A running manual loan's interest accrued to date, not yet paid (`accrued_interest`).
     #[serde(with = "crate::accounts::jdecimal::option")]
     pub accrued_interest_eur: Option<Decimal>,
@@ -145,6 +148,9 @@ pub struct InstalmentView {
     pub bonus_eur: Option<Decimal>,
     #[serde(with = "crate::accounts::jdecimal::option")]
     pub penalty_eur: Option<Decimal>,
+    /// `interest_eur` net of tax, when the platform gives it.
+    #[serde(with = "crate::accounts::jdecimal::option")]
+    pub net_interest_eur: Option<Decimal>,
     pub extended: bool,
 }
 
@@ -182,6 +188,7 @@ fn view(line: &InstalmentRecord, loan_late: bool, today: NaiveDate) -> Instalmen
         interest_eur: interest_of(line),
         bonus_eur: line.bonus_eur,
         penalty_eur: line.penalty_eur,
+        net_interest_eur: line.net_interest_eur,
         extended: line.extended,
     }
 }
@@ -234,6 +241,7 @@ fn accrued_interest(
 }
 
 /// One month of repayments, for the account page's chart.
+#[serde_with::skip_serializing_none]
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MonthRepayment {
@@ -245,6 +253,9 @@ pub struct MonthRepayment {
     /// The interest, bonus and penalty paid that month, as `interestEur` counts them.
     #[serde(with = "crate::accounts::jdecimal")]
     pub gain_eur: Decimal,
+    /// `gain_eur` net of tax; absent once a line that gave a gain gave no net one.
+    #[serde(with = "crate::accounts::jdecimal::option")]
+    pub net_gain_eur: Option<Decimal>,
     /// A paid line of the month gave no capital: `capital_eur` counts only the known ones.
     pub capital_partial: bool,
     /// A paid line of the month gave no interest, bonus nor penalty (its `interestEur` is
@@ -273,6 +284,7 @@ fn by_month<'a>(
             month: key,
             capital_eur: Decimal::ZERO,
             gain_eur: Decimal::ZERO,
+            net_gain_eur: Some(Decimal::ZERO),
             capital_partial: false,
             gain_partial: false,
         });
@@ -284,7 +296,13 @@ fn by_month<'a>(
         // Unknown as `interestEur` is (interest, bonus and penalty all left out), so that the
         // account's months and a loan's sheet, which reads `interestEur`, agree.
         match interest_of(line) {
-            Some(gain) => month.gain_eur += gain,
+            Some(gain) => {
+                month.gain_eur += gain;
+                month.net_gain_eur = month
+                    .net_gain_eur
+                    .zip(line.net_interest_eur)
+                    .map(|(sum, net)| sum + net);
+            }
             None => month.gain_partial = true,
         }
     }
@@ -297,6 +315,20 @@ fn interest_of(line: &InstalmentRecord) -> Option<Decimal> {
         .into_iter()
         .flatten()
         .reduce(|a, b| a + b)
+}
+
+/// The paid instalments' interest net of tax: None when the platform gives no net amount, or not
+/// for all of them, never a partial sum.
+fn net_interest(schedule: &[&InstalmentRecord]) -> Option<Decimal> {
+    schedule
+        .iter()
+        .any(|line| line.net_interest_eur.is_some())
+        .then_some(())?;
+    schedule
+        .iter()
+        .filter(|line| line.paid && interest_of(line).is_some())
+        .map(|line| line.net_interest_eur)
+        .sum()
 }
 
 /// Still to be paid: scheduled from today on, or overdue on a late loan, and never a zero
@@ -459,6 +491,7 @@ fn summarize(loan: StoredLoan, schedule: &[&InstalmentRecord], today: NaiveDate)
         penalty_eur: penalty,
         gain_eur: gain,
         gain_percent,
+        net_interest_eur: net_interest(schedule),
         repaid: loan.repaid,
         next_due_on,
         last_synced_at: loan.last_synced_at,
@@ -846,6 +879,7 @@ mod tests {
                     month: "2026-01".to_owned(),
                     capital_eur: d("150"),
                     gain_eur: d("17"),
+                    net_gain_eur: None,
                     capital_partial: false,
                     gain_partial: false,
                 },
@@ -853,6 +887,7 @@ mod tests {
                     month: "2026-03".to_owned(),
                     capital_eur: d("70"),
                     gain_eur: d("7"),
+                    net_gain_eur: None,
                     capital_partial: false,
                     gain_partial: false,
                 },
@@ -896,9 +931,42 @@ mod tests {
                 month: "2026-02".to_owned(),
                 capital_eur: d("300"),
                 gain_eur: d("21"),
+                net_gain_eur: None,
                 capital_partial: true,
                 gain_partial: true,
             }]
         );
+    }
+
+    #[test]
+    fn net_interest_is_given_only_when_every_paid_instalment_has_it() {
+        let with_net = |paid, due: &str, net: Option<&str>| InstalmentRecord {
+            net_interest_eur: net.map(d),
+            ..line(paid, due, "10", "0", "0")
+        };
+        let read = |schedule: &[InstalmentRecord]| {
+            let refs: Vec<&InstalmentRecord> = schedule.iter().collect();
+            let today = day("2026-03-20");
+            (
+                summarize(stored("1000", "0", false, false), &refs, today).net_interest_eur,
+                by_month(schedule.iter(), today)
+                    .into_iter()
+                    .map(|month| month.net_gain_eur)
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let mut schedule = [
+            with_net(true, "2026-01-10", Some("7")),
+            with_net(true, "2026-02-10", Some("6.9")),
+            with_net(false, "2026-04-10", Some("6.9")),
+        ];
+        assert_eq!(
+            read(&schedule),
+            (Some(d("13.9")), vec![Some(d("7")), Some(d("6.9"))])
+        );
+        schedule[1].net_interest_eur = None;
+        assert_eq!(read(&schedule), (None, vec![Some(d("7")), None]));
+        // A platform that gives the gross amount only.
+        assert_eq!(read(&[line(true, "2026-01-10", "10", "0", "0")]).0, None);
     }
 }

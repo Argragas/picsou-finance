@@ -21,6 +21,7 @@ import { formatApiError } from '@/lib/errors'
 import { signedAmountClass } from '@/lib/money'
 import { cn, formatDate, formatPercent, localeFromLanguage, toDate, toLocalIsoDate } from '@/lib/utils'
 import type { CrowdfundingInstalment } from '@/types/api'
+import { givesNetInterest, netInstalment, netLoan } from './net-interest'
 import { capitalCurve, curveForRange, type LoanRange } from './loan-capital'
 import { ManualLoanDialog } from './ManualLoanDialog'
 import { RepaymentsChart } from './RepaymentsChart'
@@ -45,6 +46,8 @@ interface LoanSheetProps {
   platform?: string | null
   /** The member may write the account's loans: its owner, and no connector imports into it. */
   canRecord?: boolean
+  /** The interest reads net of tax: the member's choice, on a platform that gives it. */
+  net?: boolean
 }
 
 /**
@@ -52,7 +55,7 @@ interface LoanSheetProps {
  * it has owed over a period, its facts (rate, state, dates, what went in and came back), and the
  * whole schedule.
  */
-export function LoanSheet({ accountId, loanId, open, onClose, platform, canRecord = false }: LoanSheetProps) {
+export function LoanSheet({ accountId, loanId, open, onClose, platform, canRecord = false, net = false }: LoanSheetProps) {
   const { t, i18n } = useTranslation()
   const money = useMoney()
   const locale = localeFromLanguage(i18n.resolvedLanguage ?? i18n.language)
@@ -68,7 +71,10 @@ export function LoanSheet({ accountId, loanId, open, onClose, platform, canRecor
   const todayMs = toDate(today).getTime()
   const { data: loan, isError } = useCrowdfundingLoan(accountId, loanId)
   // A previous loan's data must not show under the next one's id while it loads.
-  const current = loan && loan.id === loanId && Array.isArray(loan.instalments) ? loan : undefined
+  const given = loan && loan.id === loanId && Array.isArray(loan.instalments) ? loan : undefined
+  const current = given && net ? { ...netLoan(given), instalments: given.instalments.map(netInstalment) } : given
+  // The interest the other way round, shown beside the one chosen.
+  const otherInterest = given && givesNetInterest([given]) ? (net ? given.interestEur : given.netInterestEur) : undefined
   // The capital the loan has owed so far, ending today: the schedule below lists what is to come.
   const history = current
     ? capitalCurve(current, current.instalments, todayMs).map(point => ({
@@ -201,6 +207,7 @@ export function LoanSheet({ accountId, loanId, open, onClose, platform, canRecor
                 <RepaymentsChart
                   bars={repaymentSeries(repaidMonths, range, toDate(today))}
                   lastPaidMonth={lastPaidMonth(repaidMonths)}
+                  net={net}
                 />
               ) : points.length < 2 ? (
                 <div className="flex h-[220px] items-center justify-center">
@@ -223,8 +230,9 @@ export function LoanSheet({ accountId, loanId, open, onClose, platform, canRecor
             <FactRow
               label={t('crowdfunding.interest')}
               value={money.amount(current.interestEur)}
-              detail={(current.bonusEur !== 0 || current.penaltyEur !== 0) && (
+              detail={(otherInterest != null || current.bonusEur !== 0 || current.penaltyEur !== 0) && (
                 <span className="flex flex-col tabular-nums">
+                  {otherInterest != null && <span>{money.amount(otherInterest)} {t(net ? 'crowdfunding.basis.beforeTax' : 'crowdfunding.basis.afterTax')}</span>}
                   {current.bonusEur !== 0 && <span>{t('crowdfunding.sheet.ofWhichBonus')} {money.amount(current.bonusEur)}</span>}
                   {current.penaltyEur !== 0 && <span>{t('crowdfunding.sheet.ofWhichPenalty')} {money.amount(current.penaltyEur)}</span>}
                 </span>
@@ -238,7 +246,7 @@ export function LoanSheet({ accountId, loanId, open, onClose, platform, canRecor
               />
             )}
           </FactTable>
-          <Text type="supporting" color="secondary">{t('crowdfunding.grossNote')}</Text>
+          <Text type="supporting" color="secondary">{t(net ? 'crowdfunding.netNote' : 'crowdfunding.grossNote')}</Text>
 
           <section aria-labelledby="loan-schedule-heading">
             <Text id="loan-schedule-heading" weight="semibold" className="block">{t('crowdfunding.sheet.schedule')}</Text>

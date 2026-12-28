@@ -224,6 +224,7 @@ pub fn records(data: &LoanData, today: NaiveDate) -> Vec<LoanRecord> {
                 interest_eur: line.interest_eur,
                 bonus_eur: line.bonus_eur,
                 penalty_eur: line.penalty_eur,
+                net_interest_eur: None,
                 extended: line.extended,
             });
         }

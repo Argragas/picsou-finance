@@ -2477,7 +2477,7 @@ export interface TransactionImportResultResponse {
 
 // --- Crowdfunding loans (La Première Brique) ---
 
-/** One loan of a crowdfunding account. Every figure is gross of tax. */
+/** One loan of a crowdfunding account. Every figure is gross of tax but `netInterestEur`. */
 export interface CrowdfundingLoan {
   id: number
   provider: string
@@ -2502,6 +2502,8 @@ export interface CrowdfundingLoan {
   gainEur: number
   /** Gain over the invested amount; absent when nothing was invested. */
   gainPercent?: number
+  /** `interestEur` net of tax; absent unless the platform gives it for every paid instalment. */
+  netInterestEur?: number
   /** On a repaid loan only: repaid capital + interest − invested. */
   realizedEur?: number
   repaid: boolean
@@ -2535,7 +2537,7 @@ export interface ManualLoanRequest {
   bonusEur?: number | null
 }
 
-/** One instalment of a loan's schedule, paid or scheduled. Amounts are gross. */
+/** One instalment of a loan's schedule, paid or scheduled. Amounts are gross but `netInterestEur`. */
 export interface CrowdfundingInstalment {
   number?: number
   /** The platform's own wording, shown as it is. */
@@ -2552,6 +2554,8 @@ export interface CrowdfundingInstalment {
   interestEur?: number
   bonusEur?: number
   penaltyEur?: number
+  /** `interestEur` net of tax, when the platform gives it. */
+  netInterestEur?: number
   /** Falls in an extension of the loan. */
   extended: boolean
 }
@@ -2575,6 +2579,8 @@ export interface LoanRepaymentMonth {
   capitalEur: number
   /** The gross gains of the month: the known parts only when `gainPartial`. */
   gainEur: number
+  /** `gainEur` net of tax; absent when a payment of the month gave no net amount. */
+  netGainEur?: number
   /** A paid line of the month gave no capital (sent by the API; absent reads as known). */
   capitalPartial?: boolean
   /** A paid line of the month gave no interest, bonus nor penalty (`interestEur` unknown). */

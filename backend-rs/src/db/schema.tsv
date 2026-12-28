@@ -168,6 +168,7 @@ column	crowdfunding_instalment	extended	bool
 column	crowdfunding_instalment	id	int8
 column	crowdfunding_instalment	interest_eur	numeric
 column	crowdfunding_instalment	loan_id	int8
+column	crowdfunding_instalment	net_interest_eur	numeric
 column	crowdfunding_instalment	number	int4
 column	crowdfunding_instalment	paid	bool
 column	crowdfunding_instalment	paid_on	date

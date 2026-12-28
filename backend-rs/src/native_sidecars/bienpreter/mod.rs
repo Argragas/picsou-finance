@@ -84,7 +84,7 @@ pub struct Contract {
     pub dues: Vec<Due>,
 }
 
-/// An instalment, gross of tax.
+/// An instalment, gross of tax but `net_interest_eur`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Due {
@@ -92,6 +92,7 @@ pub struct Due {
     pub paid: bool,
     pub capital_eur: Decimal,
     pub interest_eur: Decimal,
+    pub net_interest_eur: Option<Decimal>,
 }
 
 /// A line of the wallet; the site gives it no id and dates it to the day.
@@ -291,6 +292,7 @@ struct ApiDue {
     status: String,
     capital_amount: Option<Decimal>,
     interest_amount: Option<Decimal>,
+    interest_amount_net: Option<Decimal>,
 }
 
 #[derive(Deserialize)]
@@ -363,6 +365,7 @@ async fn read_contract(
             paid: due.status == "Versée",
             capital_eur: cents(due.capital_amount.unwrap_or_default())?,
             interest_eur: cents(due.interest_amount.unwrap_or_default())?,
+            net_interest_eur: due.interest_amount_net.map(cents).transpose()?,
         });
     }
     dues.sort_by_key(|due| due.date);

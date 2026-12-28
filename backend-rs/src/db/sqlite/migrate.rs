@@ -81,6 +81,9 @@ const V32_RECURRING_DUE_MARGIN: &str = include_str!("migrations/V32__recurring_d
 const V33_BIENPRETER_SIDECAR_SESSION: &str =
     include_str!("migrations/V33__bienpreter_sidecar_session.sql");
 
+const V34_CROWDFUNDING_NET_INTEREST: &str =
+    include_str!("migrations/V34__crowdfunding_net_interest.sql");
+
 /// Metadata table tracking applied SQLite schema migrations.
 pub const HISTORY_TABLE: &str = "picsou_sqlite_migrations";
 
@@ -376,6 +379,13 @@ pub fn migrations() -> Vec<SqliteMigration> {
             sql: V33_BIENPRETER_SIDECAR_SESSION,
             checksum: sha256_checksum(V33_BIENPRETER_SIDECAR_SESSION),
             mode: MigrationMode::TableRebuild,
+        },
+        SqliteMigration {
+            version: "34",
+            description: "crowdfunding net interest",
+            sql: V34_CROWDFUNDING_NET_INTEREST,
+            checksum: sha256_checksum(V34_CROWDFUNDING_NET_INTEREST),
+            mode: MigrationMode::Transactional,
         },
     ]
 }

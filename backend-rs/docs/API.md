@@ -1863,11 +1863,13 @@ quantity`. The per-line figures therefore still add up to the holding's own cost
 
 The loans of a crowdfunding account, running and finished, as its platform last reported them
 (La Première Brique and Bienprêter). **Empty** for an account with none. Every figure is gross of
-tax and computed on read from the stored loan and its schedule.
+tax but the `net*` fields, and computed on read from the stored loan and its schedule.
 
 **`interestEur` is always the total**, in every response of these three routes, for a loan as for
 an instalment: interest + bonus + late-payment penalty. `bonusEur` and `penaltyEur` are detail
-fields, already included in it; nothing needs adding up.
+fields, already included in it; nothing needs adding up. `netInterestEur` is the same total net of
+tax, as the platform gives it (Bienprêter): absent on a loan unless every paid instalment has it, and
+absent on an instalment the platform gives none for.
 
 **Response `200` — `LoanSummary[]`** (by name):
 ```json
@@ -1912,7 +1914,7 @@ platform gave no payment date), oldest first. Only months with a payment appear,
 one: a line paid ahead of a due date to come counts in the current month (the server's day). A
 scheduled instalment never counts, nor a paid one with neither date; the answer has no period
 limit (the screen filters it). `gainEur` counts interest, bonus and penalty, as `interestEur`
-does. A paid line the platform gave no capital for, or no interest, bonus nor penalty (its
+does; `netGainEur` is the same net of tax, absent once a payment of the month gave no net amount. A paid line the platform gave no capital for, or no interest, bonus nor penalty (its
 `interestEur` unknown), is never counted as 0: its month sets `capitalPartial` or `gainPartial`, and the sum counts the known parts
 only.
 

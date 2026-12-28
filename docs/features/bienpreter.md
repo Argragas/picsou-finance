@@ -20,6 +20,7 @@ there is no sidecar container
 | What | Where it is read | Written as |
 |---|---|---|
 | Loans and schedules | JSON, `/api/v1/contracts` and `/api/v1/contracts/{id}` | `bienpreter_loans`, one `CROWDFUNDING` account, a line per contract still owing capital |
+| Interest net of tax | `interestAmountNet` of each instalment | `crowdfunding_instalment.net_interest_eur`, beside the gross amount |
 | Wallet balance | the account pages, `user.lastBalanceAmount` | `bienpreter_wallet`, a `CHECKING` account |
 | Operations | HTML, `/u/operations`, ten per page | the wallet's transactions |
 
@@ -29,6 +30,8 @@ there is no sidecar container
 - `backend-rs/src/native_sidecars/bienpreter/pages.rs` — forms, balance and operations table
 - `backend-rs/src/connectors/bienpreter/` — routes, import, lines and schedules, wallet transactions
 - `backend-rs/migrations/V186__bienpreter_sidecar_session.sql` and SQLite `V33`
+- `backend-rs/migrations/V187__crowdfunding_net_interest.sql` and SQLite `V34`
+- `frontend/src/components/crowdfunding/net-interest.ts` — the loans read net of tax
 - `frontend/src/components/sync/BienpreterPanel.tsx` — the shared sidecar panel, marked unverified
 
 ### Flow
@@ -51,7 +54,16 @@ also when the read then fails.
 | Password never stored | A session that ends asks for a new sign-in | Signing in again on its own |
 | Operations only when they reconcile | Their count and their sum must equal the site's count and the balance; else the loans and balance are imported without them | Writing a partial history |
 
+## Gross or net interest
+
+The account page offers a Gross / Net choice (gross by default, remembered on the device) when every loan
+that paid interest has a net amount. It applies to the loans, the instalments to come, the charts and the
+loan's sheet, which shows both. La Première Brique and loans entered by hand give the gross amount only: no
+choice, always gross. The net amounts are the site's own, never computed by Picsou.
+
 ## Gotchas / Pitfalls
+
+- Loans imported before `V187` have no net amount until the next sync; the choice appears then.
 
 - An operation has no id. Its key hashes its day, label, projects and amount, numbered when several are
   identical.
@@ -71,6 +83,7 @@ also when the read then fails.
 - `backend-rs/src/native_sidecars/bienpreter/pages.rs` (unit) — pages with synthetic content
 - `backend-rs/src/connectors/bienpreter/wallet.rs` (unit) — splitting a repayment, kinds
 - `frontend/src/components/crowdfunding/{loan-display,platform-line}.test.ts` — the platform's name and lines
+- `frontend/src/components/crowdfunding/net-interest.test.ts` — the net figures
 
 ## Links
 

@@ -277,6 +277,7 @@ fn line(due_on: NaiveDate, owed: Decimal, capital: Decimal, interest: Decimal) -
         interest_eur: Some(interest),
         bonus_eur: None,
         penalty_eur: None,
+        net_interest_eur: None,
         extended: false,
     }
 }

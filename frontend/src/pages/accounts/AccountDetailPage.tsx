@@ -20,6 +20,7 @@ import { HistoryGapsNotice } from '@/components/shared/HistoryGapsNotice'
 import { CrowdfundingLoansSection } from '@/components/crowdfunding/CrowdfundingLoansSection'
 import { LoanInterestChange } from '@/components/crowdfunding/LoanInterestChange'
 import { LoanRepaymentsView } from '@/components/crowdfunding/LoanRepaymentsView'
+import { givesNetInterest } from '@/components/crowdfunding/net-interest'
 import { isCollectingLine, loanForLine } from '@/components/crowdfunding/platform-line'
 import { TransactionsList } from '@/components/shared/TransactionsList'
 import { AddTransactionModal } from '@/components/shared/AddTransactionModal'
@@ -108,6 +109,7 @@ export function AccountDetailPage() {
   const loansQuery = useCrowdfundingLoans(accountId, isCrowdfunding)
   // Demo mode answers `{}` to an endpoint it does not know.
   const loans = Array.isArray(loansQuery.data) ? loansQuery.data : []
+  const net = useAppStore(s => s.interestBasis) === 'net' && givesNetInterest(loans)
   const showLoans = isCrowdfunding && (loansQuery.isLoading || loans.length > 0)
   // Loans entered by hand only where no connector imports: the backend refuses them elsewhere.
   const canRecordLoans = isCrowdfunding && account?.isManual === true && account.isOwner !== false && !account.lastSyncedAt
@@ -582,14 +584,14 @@ export function AccountDetailPage() {
           // Its value moves with the money lent, not with a gain: what its loans earned instead, and
           // nothing while they load or when they cannot be read, decided on the type.
           renderChange={isCrowdfunding
-            ? (loans.length > 0 ? (period) => <LoanInterestChange accountId={accountId} period={period} now={now} /> : () => null)
+            ? (loans.length > 0 ? (period) => <LoanInterestChange accountId={accountId} period={period} now={now} net={net} /> : () => null)
             : undefined}
           // A loan account's value barely moves (a loan is worth the capital it still owes): beside
           // its curve, what its loans paid back each month, over the same period.
           secondView={showLoans && loans.length > 0 ? {
             label: t('crowdfunding.history.repayments'),
             curveLabel: t('portfolio.value'),
-            render: (period) => <LoanRepaymentsView accountId={accountId} period={period} now={now} />,
+            render: (period) => <LoanRepaymentsView accountId={accountId} period={period} now={now} net={net} />,
           } : undefined}
         />
       ) : null}
@@ -630,7 +632,7 @@ export function AccountDetailPage() {
           the key a sort chosen on one portfolio would silently carry over to the next. The prefix
           keeps it distinct from the realized P&L section's key: both are siblings here. */}
       {(showLoans || canRecordLoans) && (loans.length > 0 || canRecordLoans ? (
-        <CrowdfundingLoansSection key={`loans-${accountId}`} accountId={accountId} loans={loans} collecting={collecting} lineTickers={lineTickers} canRecord={canRecordLoans} platform={account?.provider} />
+        <CrowdfundingLoansSection key={`loans-${accountId}`} accountId={accountId} loans={loans} collecting={collecting} lineTickers={lineTickers} canRecord={canRecordLoans} platform={account?.provider} net={net} />
       ) : (
         <Card padding={5}>
           <Skeleton height={128} />

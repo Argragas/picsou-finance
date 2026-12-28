@@ -3916,6 +3916,14 @@
   },
   "crowdfunding": {
     "grossNote": "Vor Steuern und Sozialabgaben",
+    "netNote": "Nach Steuern und Sozialabgaben",
+    "basis": {
+      "label": "Brutto- oder Nettozinsen",
+      "gross": "Brutto",
+      "net": "Netto",
+      "beforeTax": "brutto",
+      "afterTax": "netto"
+    },
     "project": "Projekt",
     "status": "Status",
     "rate": "Zinssatz",
@@ -4000,11 +4008,13 @@
       "repayments": "Rückzahlungen",
       "capital": "Getilgtes Kapital",
       "gain": "Bruttoerträge",
+      "netGain": "Nettoerträge",
       "total": "gesamt",
       "none": "Noch keine Rückzahlung",
       "emptySince": "Keine Rückzahlung im Zeitraum · zuletzt im {{month}}",
       "error": "Die Rückzahlungen konnten nicht gelesen werden.",
       "interestSince": "Zinsen seit {{month}}",
+      "netInterestSince": "Nettozinsen seit {{month}}",
       "partial": "unvollständig: ein Betrag fehlt"
     },
     "manual": {

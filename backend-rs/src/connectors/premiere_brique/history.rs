@@ -550,6 +550,7 @@ mod tests {
             interest_eur: Some(Decimal::ZERO),
             bonus_eur: None,
             penalty_eur: None,
+            net_interest_eur: None,
             extended: false,
         }
     }

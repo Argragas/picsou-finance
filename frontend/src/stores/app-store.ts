@@ -6,6 +6,9 @@ export type DateFormat = 'locale' | 'iso'
 /** What the member keeps of the Christmas mode: everything, the decor without the falling snow, or nothing. */
 export type ChristmasMode = 'snowing' | 'still' | 'off'
 
+/** How the crowdfunding loans' interest reads: before tax, or after it where the platform says so. */
+export type InterestBasis = 'gross' | 'net'
+
 interface AppState {
   sidebarCollapsed: boolean
   demoMode: boolean
@@ -47,6 +50,7 @@ interface AppState {
   dismissedWhatsNewVersion: string | null
   /** The Christmas decor, on by default. No date takes it down: a release will. */
   christmasMode: ChristmasMode
+  interestBasis: InterestBasis
   toggleSidebar: () => void
   setDemoMode: (enabled: boolean) => void
   setDesktopStatus: (desktopMode: boolean, desktopLockEnabled: boolean, legacyPostgresDetected?: boolean) => void
@@ -62,6 +66,7 @@ interface AppState {
   setProfilePhoto: (key: string, dataUrl: string | null) => void
   dismissWhatsNew: (version: string) => void
   setChristmasMode: (mode: ChristmasMode) => void
+  setInterestBasis: (basis: InterestBasis) => void
 }
 
 /**
@@ -101,6 +106,7 @@ export const useAppStore = create<AppState>()(
       profilePhotos: {},
       dismissedWhatsNewVersion: null,
       christmasMode: 'snowing',
+      interestBasis: 'gross',
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       setDemoMode: (enabled) => set({ demoMode: enabled }),
       setDesktopStatus: (desktopMode, desktopLockEnabled, legacyPostgresDetected) =>
@@ -129,6 +135,7 @@ export const useAppStore = create<AppState>()(
         }),
       dismissWhatsNew: (version) => set({ dismissedWhatsNewVersion: version }),
       setChristmasMode: (christmasMode) => set({ christmasMode }),
+      setInterestBasis: (interestBasis) => set({ interestBasis }),
     }),
     {
       name: 'picsou-app',
@@ -145,6 +152,7 @@ export const useAppStore = create<AppState>()(
         profilePhotos: s.profilePhotos,
         dismissedWhatsNewVersion: s.dismissedWhatsNewVersion,
         christmasMode: s.christmasMode,
+        interestBasis: s.interestBasis,
       }),
     }
   )

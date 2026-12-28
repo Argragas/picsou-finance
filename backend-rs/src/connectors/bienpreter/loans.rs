@@ -101,6 +101,7 @@ pub(super) fn records(contracts: &[Contract], today: NaiveDate) -> Vec<LoanRecor
                         amount_eur: Some(due.capital_eur + due.interest_eur),
                         capital_eur: Some(due.capital_eur),
                         interest_eur: Some(due.interest_eur),
+                        net_interest_eur: due.net_interest_eur,
                         ..Default::default()
                     })
                     .collect(),
@@ -121,6 +122,7 @@ mod tests {
             paid,
             capital_eur: Decimal::from(capital),
             interest_eur: Decimal::ONE,
+            net_interest_eur: None,
         };
         let mut contract = Contract {
             id: 7,

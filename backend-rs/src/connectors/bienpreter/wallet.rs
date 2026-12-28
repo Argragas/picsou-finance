@@ -228,6 +228,7 @@ mod tests {
             paid,
             capital_eur: d(capital),
             interest_eur: d(interest),
+            net_interest_eur: None,
         };
         let mut contract = Contract {
             id: 7,

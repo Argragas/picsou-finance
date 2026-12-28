@@ -18,10 +18,12 @@ import { signedAmountClass } from '@/lib/money'
 import { cn, formatPercent, localeFromLanguage, toDate } from '@/lib/utils'
 import type { CrowdfundingLoan } from '@/types/api'
 import { FinishedLoansCard } from './FinishedLoansCard'
+import { InterestBasisControl } from './InterestBasisControl'
 import { LoanSheet } from './LoanSheet'
 import { ManualLoanDialog } from './ManualLoanDialog'
 import { UpcomingInstalmentsCard } from './UpcomingInstalmentsCard'
 import { LOAN_STATE_KEY, isPosition, loanLogoUrl, loanRate, loanState, platformName, type LoanState } from './loan-display'
+import { givesNetInterest, netLoan } from './net-interest'
 import { providerLogoUrl } from '@/lib/provider-logos'
 
 /** A subscription line is the platform's own: La Première Brique, the only one writing them. */
@@ -102,20 +104,22 @@ interface CrowdfundingLoansSectionProps {
   canRecord?: boolean
   /** The account's platform, named on the loans entered by hand. */
   platform?: string | null
+  /** The interest reads net of tax: the member's choice, on a platform that gives it. */
+  net?: boolean
 }
-
 
 /**
  * A crowdfunding account's loans, in place of the generic holdings table: a loan has no price
  * and no quantity, and its gain is the interest it paid, which a cost-against-value line reads
  * as zero. Running loans come first, the repaid ones in their own card with what they made.
  */
-export function CrowdfundingLoansSection({ accountId, loans, collecting = [], lineTickers, canRecord = false, platform }: CrowdfundingLoansSectionProps) {
+export function CrowdfundingLoansSection({ accountId, loans: grossLoans, collecting = [], lineTickers, canRecord = false, platform, net = false }: CrowdfundingLoansSectionProps) {
   const { t } = useTranslation()
   const [selected, setSelected] = useState<number | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [adding, setAdding] = useState(false)
   const { create } = useManualLoanMutations(accountId)
+  const loans = useMemo(() => net ? grossLoans.map(netLoan) : grossLoans, [grossLoans, net])
   if (loans.length === 0 && !canRecord) return null
   const select = (loanId: number) => {
     setSelected(loanId)
@@ -124,11 +128,12 @@ export function CrowdfundingLoansSection({ accountId, loans, collecting = [], li
   // A running loan is a position when the account holds its line: the lines make the value.
   const running = loans.filter(loan => isPosition(loan, lineTickers))
   const finished = loans.filter(loan => loan.repaid)
+  const givesNet = givesNetInterest(grossLoans)
   const onAdd = canRecord ? () => setAdding(true) : undefined
   return (
     <>
       {running.length + collecting.length > 0 ? (
-        <RunningLoansCard rows={[...running.map(loanRow), ...collecting.map(collectingRow)]} onSelect={select} onAdd={onAdd} platform={platform} />
+        <RunningLoansCard rows={[...running.map(loanRow), ...collecting.map(collectingRow)]} onSelect={select} onAdd={onAdd} platform={platform} net={net} givesNet={givesNet} />
       ) : canRecord && (
         // Nothing running yet: the place to record the first loan, or the next one.
         <Card padding={5}>
@@ -139,10 +144,10 @@ export function CrowdfundingLoansSection({ accountId, loans, collecting = [], li
           </div>
         </Card>
       )}
-      {running.length > 0 && <UpcomingInstalmentsCard accountId={accountId} loans={running} onSelectLoan={select} platform={platform} />}
-      {/* Every figure is gross: the note is written once, on the first card shown. */}
-      <FinishedLoansCard loans={finished} showGrossNote={running.length + collecting.length === 0} onSelect={select} />
-      <LoanSheet accountId={accountId} loanId={selected} open={sheetOpen} onClose={() => setSheetOpen(false)} platform={platform} canRecord={canRecord} />
+      {running.length > 0 && <UpcomingInstalmentsCard accountId={accountId} loans={running} onSelectLoan={select} platform={platform} net={net} />}
+      {/* Gross or net, every figure is: said, and chosen, once, on the first card shown. */}
+      <FinishedLoansCard loans={finished} showBasis={running.length + collecting.length === 0} net={net} givesNet={givesNet} onSelect={select} />
+      <LoanSheet accountId={accountId} loanId={selected} open={sheetOpen} onClose={() => setSheetOpen(false)} platform={platform} canRecord={canRecord} net={net} />
       {canRecord && (
         <ManualLoanDialog
           open={adding}
@@ -155,7 +160,7 @@ export function CrowdfundingLoansSection({ accountId, loans, collecting = [], li
   )
 }
 
-function RunningLoansCard({ rows: positions, onSelect, onAdd, platform }: { rows: PositionRow[]; onSelect: (loanId: number) => void; onAdd?: () => void; platform?: string | null }) {
+function RunningLoansCard({ rows: positions, onSelect, onAdd, platform, net, givesNet }: { rows: PositionRow[]; onSelect: (loanId: number) => void; onAdd?: () => void; platform?: string | null; net: boolean; givesNet: boolean }) {
   const { t, i18n } = useTranslation()
   const locale = localeFromLanguage(i18n.resolvedLanguage ?? i18n.language)
   const dayMonth = (iso: string) => toDate(iso).toLocaleDateString(locale, { day: '2-digit', month: '2-digit' })
@@ -307,9 +312,10 @@ function RunningLoansCard({ rows: positions, onSelect, onAdd, platform }: { rows
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div>
           <Heading level={2}>{t('crowdfunding.positions.title')}</Heading>
-          <Text type="supporting" color="secondary" className="mt-1 block">{t('crowdfunding.grossNote')}</Text>
+          <Text type="supporting" color="secondary" className="mt-1 block">{t(net ? 'crowdfunding.netNote' : 'crowdfunding.grossNote')}</Text>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {givesNet && <InterestBasisControl />}
           {lateCount > 0 && <Badge variant="error" label={t('crowdfunding.lateCount', { count: lateCount })} />}
           {onAdd && (
             // "Add" beside the title says enough; the accessible name says what is added.

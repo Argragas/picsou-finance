@@ -367,6 +367,7 @@ pub fn pg_numeric_column_scale(sql: &str, col_name: &str) -> Option<u32> {
         | "interest_eur"
         | "bonus_eur"
         | "penalty_eur"
+        | "net_interest_eur"
         | "numerator"
         | "denominator" => Some(8),
 

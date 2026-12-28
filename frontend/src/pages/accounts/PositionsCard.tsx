@@ -17,6 +17,8 @@ import { HoldingDetailSheet } from '@/components/shared/HoldingDetailSheet'
 import { HoldingLogo } from '@/components/shared/HoldingLogo'
 import { ASSET_GROUP_OF } from '@/features/accounts/asset-groups'
 import { GROUP_ICON } from '@/components/shared/AccountMark'
+import { givesNetInterest, netLoan } from '@/components/crowdfunding/net-interest'
+import { useAppStore } from '@/stores/app-store'
 import { PlatformLoanSheet } from '@/components/crowdfunding/PlatformLoanSheet'
 import { isCollectingLine, isPlatformLoanLine, linePlatformName, loanForLine } from '@/components/crowdfunding/platform-line'
 import { bundledHoldingLogoUrl } from '@/lib/provider-logos'
@@ -60,6 +62,13 @@ export function PositionsCard({ accountIds }: PositionsCardProps) {
     [lines],
   )
   const loansByAccount = useCrowdfundingLoansByAccount(crowdfundingIds)
+  const readsNet = useAppStore(s => s.interestBasis) === 'net'
+  /** As the loan's own account shows it: net of tax when so chosen and given. */
+  const loanGain = (line: PortfolioLine) => {
+    const loans = loansByAccount.get(line.accountId)
+    const loan = loanForLine(loans, line)
+    return (loan && readsNet && givesNetInterest(loans ?? []) ? netLoan(loan) : loan)?.gainPercent ?? null
+  }
   const searchable = lines.length >= SEARCH_FROM
   const shown = useMemo(() => {
     // A search typed on a longer tab stays in the field's state; a tab short enough to show no
@@ -137,7 +146,7 @@ export function PositionsCard({ accountIds }: PositionsCardProps) {
             key={line.id}
             line={line}
             onOpen={line.isCash ? undefined : open}
-            loanGainPercent={isPlatformLoanLine(line) ? loanForLine(loansByAccount.get(line.accountId), line)?.gainPercent ?? null : undefined}
+            loanGainPercent={isPlatformLoanLine(line) ? loanGain(line) : undefined}
           />
         ))}
       </List>

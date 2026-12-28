@@ -4375,6 +4375,14 @@
   },
   "crowdfunding": {
     "grossNote": "Avant impôts et prélèvements sociaux",
+    "netNote": "Après impôts et prélèvements sociaux",
+    "basis": {
+      "label": "Intérêts bruts ou nets",
+      "gross": "Brut",
+      "net": "Net",
+      "beforeTax": "bruts",
+      "afterTax": "nets"
+    },
     "project": "Projet",
     "status": "Statut",
     "rate": "Taux",
@@ -4459,11 +4467,13 @@
       "repayments": "Remboursements",
       "capital": "Capital remboursé",
       "gain": "Gains bruts",
+      "netGain": "Gains nets",
       "total": "total",
       "none": "Aucun remboursement pour l'instant",
       "emptySince": "Aucun remboursement sur la période · dernier en {{month}}",
       "error": "Impossible de lire les remboursements.",
       "interestSince": "d'intérêts depuis {{month}}",
+      "netInterestSince": "d'intérêts nets depuis {{month}}",
       "partial": "partiel : un montant n'a pas été communiqué"
     },
     "manual": {

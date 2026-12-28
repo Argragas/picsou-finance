@@ -4375,6 +4375,14 @@
   },
   "crowdfunding": {
     "grossNote": "Before income tax and social levies",
+    "netNote": "After income tax and social levies",
+    "basis": {
+      "label": "Gross or net interest",
+      "gross": "Gross",
+      "net": "Net",
+      "beforeTax": "gross",
+      "afterTax": "net"
+    },
     "project": "Project",
     "status": "Status",
     "rate": "Rate",
@@ -4459,11 +4467,13 @@
       "repayments": "Repayments",
       "capital": "Capital repaid",
       "gain": "Gross gains",
+      "netGain": "Net gains",
       "total": "total",
       "none": "No repayment yet",
       "emptySince": "No repayment over the period · last in {{month}}",
       "error": "Could not read the repayments.",
       "interestSince": "in interest since {{month}}",
+      "netInterestSince": "in net interest since {{month}}",
       "partial": "partial: an amount was not given"
     },
     "manual": {

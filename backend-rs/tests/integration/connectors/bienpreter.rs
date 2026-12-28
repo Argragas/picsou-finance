@@ -331,6 +331,7 @@ fn due(date: &str, paid: bool, capital: &str, interest: &str) -> Value {
         "status": if paid { "Versée" } else { "A venir" },
         "capitalAmount": n(capital),
         "interestAmount": n(interest),
+        "interestAmountNet": n(&(d(interest) * d("0.7")).round_dp(2).to_string()),
     })
 }
 
@@ -553,6 +554,25 @@ async fn each_contract_is_a_loan_with_its_own_schedule() {
         .send()
         .await;
     assert_eq!(answer.status, 200, "{}", answer.text());
+    // What the site gives after tax, beside the gross amounts.
+    let read = async |path: &str| {
+        let url = format!("/api/accounts/{account_id}/{path}");
+        w.client.get(&url).send().await.json()
+    };
+    let amount = |of: &Value, field: &str| d(&of[field].to_string());
+    let loan = answer.json()[1].clone();
+    assert_eq!(amount(&loan, "interestEur"), d("10"));
+    assert_eq!(amount(&loan, "netInterestEur"), d("7"));
+    let detail = read(&format!("loans/{}", loan["id"])).await;
+    let instalments = detail["instalments"].as_array().unwrap();
+    let nets = instalments.iter().map(|due| amount(due, "netInterestEur"));
+    assert_eq!(nets.collect::<Vec<_>>(), [d("7"), d("2.8")]);
+    let coming = read("instalments/upcoming?months=12").await;
+    assert_eq!(amount(&coming[0], "netInterestEur"), d("2.8"));
+    let months = read("loans/repayments").await;
+    // 8.75, 10 and 2.50 gross.
+    assert_eq!(amount(&months[0], "gainEur"), d("21.25"));
+    assert_eq!(amount(&months[0], "netGainEur"), d("14.87"));
     let (other, _) = member(&w.app, "another").await;
     let refused = other
         .get(&format!("/api/accounts/{account_id}/loans"))

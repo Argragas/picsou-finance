@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { CrowdfundingLoansSection } from './CrowdfundingLoansSection'
 import { NEGATIVE_AMOUNT_CLASS, POSITIVE_AMOUNT_CLASS } from '@/lib/money'
+import { useAppStore } from '@/stores/app-store'
 import type { CrowdfundingLoan } from '@/types/api'
 
 vi.mock('react-i18next', () => ({
@@ -249,5 +250,22 @@ describe('CrowdfundingLoansSection', () => {
     render(<CrowdfundingLoansSection accountId={3} loans={[loan({})]} />)
     expect(screen.queryByRole('button', { name: 'crowdfunding.manual.add' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('manual-loan-dialog')).not.toBeInTheDocument()
+  })
+
+  it('offers gross or net interest where the platform gives both, and shows the one chosen', () => {
+    const both = [loan({ netInterestEur: 38.5 })]
+    const { rerender } = render(<CrowdfundingLoansSection accountId={3} loans={both} />)
+    expect(screen.getByText('crowdfunding.grossNote')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'crowdfunding.basis.net' }))
+    expect(useAppStore.getState().interestBasis).toBe('net')
+
+    rerender(<CrowdfundingLoansSection accountId={3} loans={both} net />)
+    const row = within(table().getByText('Projet Alpha').closest('tr')!)
+    expect(row.getByText(/\+.*38\.50/)).toBeInTheDocument()
+    expect(row.queryByText(/55\.00/)).not.toBeInTheDocument()
+    expect(screen.getByText('crowdfunding.netNote')).toBeInTheDocument()
+
+    rerender(<CrowdfundingLoansSection accountId={3} loans={[loan({})]} />)
+    expect(screen.queryByRole('radio', { name: 'crowdfunding.basis.net' })).not.toBeInTheDocument()
   })
 })
