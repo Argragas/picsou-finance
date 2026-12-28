@@ -119,6 +119,7 @@ export const PROVIDER_LOGOS: Record<string, string> = {
   'LOUVE INVEST': '/providers/louve-invest.png',
   'LA PREMIÈRE BRIQUE': '/providers/la-premiere-brique.svg',
   BIENPRÊTER: '/providers/bienpreter.svg',
+  'TRADING 212': '/providers/trading212.svg',
   'BNP PARIBAS': '/providers/bnp-paribas.svg',
   REVOLUT: '/providers/revolut.svg',
   'AMERICAN EXPRESS': '/providers/american-express.svg',

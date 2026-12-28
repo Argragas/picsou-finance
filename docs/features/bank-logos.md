@@ -6,7 +6,7 @@
 
 Account cards on the Accounts page (`/accounts`) previously showed only a flat color swatch as the account's visual identity. Enable Banking's institution search already returns a real bank logo URL (`InstitutionData.logoUrl`) that was captured but never surfaced anywhere in the UI. This feature threads that logo through to the account and displays it as a circular avatar, falling back to the existing color when no logo is available.
 
-Connectors integrated by hand against a single provider have no catalog to ask for a logo, so a second, much smaller source was added: a map of brand assets that ship with the frontend, keyed by `Account.provider`. Meria, Amundi, BoursoBank, La Banque Postale, Trade Republic, CORUM, Natixis Interépargne, Louve Invest, BNP Paribas, Revolut, American Express, Wise, Fortuneo, CIC, Crédit Mutuel and Bienprêter are among its entries.
+Connectors integrated by hand against a single provider have no catalog to ask for a logo, so a second, much smaller source was added: a map of brand assets that ship with the frontend, keyed by `Account.provider`. Meria, Amundi, BoursoBank, La Banque Postale, Trade Republic, CORUM, Natixis Interépargne, Louve Invest, BNP Paribas, Revolut, American Express, Wise, Fortuneo, CIC, Crédit Mutuel, Bienprêter and Trading 212 are among its entries.
 
 A manual account had neither source for a long while: nothing syncs it, so no connector could be asked, and its `provider` is a free-text field a user types — "Crédit Agricole" matched no bundled brand asset and the card fell back to its color circle. It now borrows the *first* source's catalog: the bank named in the account form can be picked from Enable Banking's institution list, and the server resolves that pick's logo onto the account exactly as it does for a real connection.
 
@@ -140,6 +140,7 @@ Nothing is written to the database and no backend change was needed: an existing
 - `frontend/public/providers/corum.svg` — CORUM's "R" monogram: the copper `R` path taken verbatim from the wordmark at `https://www.corum.fr/themes/custom/corum_v2/logo.svg` (the same glyph corum.fr ships as its favicon), colour unchanged, with a square `viewBox` padded ~15% around the glyph
 - `frontend/public/providers/natixis-interepargne.svg` — Natixis's brush emblem, the PNG embedded in the saver space's own logo SVG, centred in a padded square
 - `frontend/public/providers/{bnp-paribas,revolut,american-express,wise,fortuneo,cic,credit-mutuel}.svg` — the drawings of the Connections page (`IntegrationLogos.tsx`), in a padded square. Banks whose drawing there only approximates the logo (Caisse d'Epargne, Banque Populaire, Bourse Direct, Interactive Brokers) stay out
+- `frontend/public/providers/trading212.svg` — Trading 212's app icon, redrawn as a path: the blue mark on its black square
 - `frontend/public/providers/louve-invest.png` — Louve Invest's "lo" mark: the 256px square favicon louveinvest.com ships (`Favicon_RVB 1.png`), unchanged; the white glyph sits well inside the blue square, so the circular avatar crops only background
 - `frontend/public/wallets/blockchain.svg`, `frontend/public/wallets/ledger.svg` — the two wallet marks
 
