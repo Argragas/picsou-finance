@@ -1,6 +1,8 @@
 //! A contract's days before Picsou knew it, from the wallet's operations about it. The days from
 //! then on hold what each sync read (`past_days`).
 
+use std::collections::HashSet;
+
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
@@ -13,12 +15,13 @@ use crate::connectors::snapshot::{Amount, SnapshotPoint, history};
 use crate::db::DbHandle;
 use crate::ledger::cash_history::CashByDay;
 use crate::ledger::model::Account;
+use crate::ledger::snapshots;
 
 /// The operations are only imported when they add up to the balance to the cent.
 pub(super) const TOLERANCE: Decimal = Decimal::from_parts(1, 0, 0, false, 2);
 
 /// What the contract was worth and what it cost, at the end of each day either moved. None when
-/// the operations miss what it costs today: one is unknown, or two projects share a name.
+/// the operations miss what it costs today: one is unknown.
 fn curves(
     name: &str,
     operations: &[Operation],
@@ -44,6 +47,8 @@ fn curves(
 }
 
 /// Writes the days of `account` before it was created, when the operations explain its cost.
+/// Bricks gives twelve months of brick prices, and none when they cannot be read: a day already
+/// stored before the first of them holds a price given earlier, and stays.
 pub(super) async fn write(
     state: &AppState,
     conn: &mut DbHandle<'_>,
@@ -71,12 +76,19 @@ pub(super) async fn write(
     };
     let until = past_days::created_on(account.created_at, state.clock.zone()).min(today);
     let at = |curve: &CashByDay, day| curve.range(..=day).next_back().map(|(_, v)| *v);
+    let priced_from = worth.iter().map(|w| w.date).min();
+    let stored: HashSet<NaiveDate> = snapshots::find_by_account(&mut *conn, account.id)
+        .await?
+        .into_iter()
+        .map(|point| point.date)
+        .collect();
     let points: Vec<SnapshotPoint> = cost
         .keys()
         .next()
         .into_iter()
         .flat_map(|first| first.iter_days())
         .take_while(|day| *day < until)
+        .filter(|day| priced_from.is_some_and(|from| *day >= from) || !stored.contains(day))
         .map(|date| SnapshotPoint {
             date,
             balance: Amount(at(&value, date).unwrap_or_default()),

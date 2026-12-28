@@ -502,7 +502,7 @@ class EndpointTest(unittest.TestCase):
         response = self.portfolio(AsyncMock(return_value={"currency": "EUR"}))
         self.assertEqual((response.status_code, response.json()), (502, {"detail": "INVALID_DATA"}))
 
-    def read(self, history):
+    def read(self, history, signed_in=AsyncMock(return_value=True)):
         """A whole read, one contract and its wallet, `history` answering its operations."""
         async def get(_page, path):
             if path.startswith(main.OPERATIONS_PATH):
@@ -515,7 +515,7 @@ class EndpointTest(unittest.TestCase):
                 main.BALANCES_PATH: {"totalBalance": 700},
             }[path]
 
-        with patch.object(main, "_get", get), patch.object(main, "_signed_in", AsyncMock(return_value=True)):
+        with patch.object(main, "_get", get), patch.object(main, "_signed_in", signed_in):
             return self.client.post("/portfolio", json={"sessionState": '{"cookies":[]}'})
 
     def test_the_wallet_is_read_page_after_page(self):
@@ -545,6 +545,20 @@ class EndpointTest(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertIsNone(response.json()["operations"])
                 self.assertEqual(response.json()["contracts"][0]["valueEur"], "100.00")
+
+    def test_a_slow_session_check_leaves_less_time_to_the_history(self):
+        async def slow(_page):
+            await asyncio.sleep(0.35)
+            return True
+
+        async def stalled(_path):
+            await asyncio.sleep(60)
+
+        with patch.object(main, "PORTFOLIO_READ_BUDGET_SECONDS", 0.6), \
+             patch.object(main, "HISTORY_MARGIN_SECONDS", 0.3):
+            response = self.read(stalled, signed_in=slow)
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()["operations"])
 
 
 if __name__ == "__main__":

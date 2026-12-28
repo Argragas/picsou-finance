@@ -4,6 +4,7 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::Deserialize;
 
+use super::MAX_NAME_LENGTH;
 use crate::AppState;
 use crate::db::DbHandle;
 use crate::ledger::categorize;
@@ -26,7 +27,10 @@ pub(super) struct Operation {
 impl Operation {
     /// Money put in the project of that name, or its capital paid back.
     pub(super) fn is_capital_of(&self, project: &str) -> bool {
-        self.about.as_deref() == Some(project) && describe(&self.kind).1 == Some("LOAN")
+        // A contract's name is cut shorter than the operation's.
+        let about = self.about.as_deref();
+        about.is_some_and(|a| a.chars().take(MAX_NAME_LENGTH).eq(project.chars()))
+            && describe(&self.kind).1 == Some("LOAN")
     }
 }
 

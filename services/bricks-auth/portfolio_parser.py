@@ -15,10 +15,12 @@ is a yearly percentage, and the operations not declined add up to the wallet.
 
 import calendar
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
+PARIS = ZoneInfo("Europe/Paris")
 NAME_MAX_LENGTH = 200
 PROPERTY_ID_MAX_LENGTH = 100
 
@@ -87,7 +89,9 @@ def _list(value: Any) -> list[dict[str, Any]]:
 
 
 def _day(value: Any) -> date:
-    return date.fromisoformat(_text(value)[:10])
+    """The day in Paris, as the site shows it, of a timestamp Bricks gives in UTC."""
+    moment = datetime.fromisoformat(_text(value))
+    return (moment.astimezone(PARIS) if moment.tzinfo else moment).date()
 
 
 def _month_end(value: Any) -> date:

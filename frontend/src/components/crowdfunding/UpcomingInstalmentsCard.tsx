@@ -58,8 +58,8 @@ interface UpcomingInstalmentsCardProps {
  * What the account's loans will pay, laid out like the upcoming dividends: a short list of the
  * instalments due within the chosen period, each with what it pays and when, the next few first and
  * the rest on demand; then the late loans, one line each. Nothing is estimated: the platform
- * publishes every date and amount. A 0 € instalment (capitalised interest) pays nothing and is
- * left out.
+ * publishes every date, and the amounts it knows. A 0 € instalment (capitalised interest) pays
+ * nothing and is left out.
  */
 export function UpcomingInstalmentsCard({ accountId, loans, onSelectLoan, platform, net = false }: UpcomingInstalmentsCardProps) {
   const { t, i18n } = useTranslation()

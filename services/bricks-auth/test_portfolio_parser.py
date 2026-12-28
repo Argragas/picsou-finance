@@ -189,6 +189,10 @@ class ParseDetailsTest(unittest.TestCase):
         self.assertEqual(worth(801), [])
         self.assertEqual(worth(800, ROYALTY["transactions"]), [])
 
+    def test_a_payment_is_dated_by_its_day_in_paris(self):
+        late = {**ROYALTY, "pastRevenues": [{"date": "2030-01-31T23:30:00.000Z", "value": 2_000}]}
+        self.assertEqual(parse_details(ENTRY, late)["payments"][0]["date"], date(2030, 2, 1))
+
     def test_a_contract_past_its_term_or_in_default_is_late(self):
         for change in ({"contractOverrunMonths": 2}, {"financialStatus": "repayment-default"}):
             self.assertTrue(parse_details({**ENTRY, **change}, BOND)["late"])

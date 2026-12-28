@@ -55,8 +55,8 @@ reconnect. The scheduled sync and the MCP sync tools report it as `NEEDS_REAUTH`
 Each sync writes, under the provider `Bricks`:
 
 - one `CROWDFUNDING` account per contract, external id `bricks_property_<propertyId>`, valued at
-  `investedCurrentValue` (the capital still invested, so the snapshot's invested amount is the same
-  figure). A refunded contract drops to 0; one refunded before Picsou first saw it is skipped
+  `investedCurrentValue`. For a bond that is the capital still invested, so the snapshot's invested
+  amount is the same figure; a royalty's is what it cost. A refunded contract drops to 0; one refunded before Picsou first saw it is skipped
   rather than created empty;
 - one `CHECKING` account, `bricks_wallet`, at the wallet's `totalBalance`. Interest and refunds land
   there.
@@ -97,7 +97,9 @@ then on each sync writes the value it read.
   bricks held. Bricks gives the last twelve months, so an older royalty shows its cost before them. The
   chart is used only when it ends at today's `brickPrice`.
 
-Nothing is drawn for an account whose operations miss today's figure by more than a cent.
+Nothing is drawn for an account whose operations miss today's figure by more than a cent, nor for two
+contracts of one name. A contract's day already stored before the first month Bricks prices is never
+rewritten: as months leave the chart, their prices stay.
 
 The backend repeats the sidecar's checks (EUR only, `snapshotComplete`, amounts in whole cents, the
 contracts adding up to `contractsTotalEur`) and writes nothing when one fails. The refreshed
@@ -165,6 +167,11 @@ Not imported: the interest net of tax, which Bricks gives as a total and not per
 - A stored session is restored from its cookies only. Restoring its `origins` (localStorage) makes
   Playwright intercept a throwaway page with `bypassServiceWorker`, which Camoufox's Firefox refuses
   while the context blocks service workers: every sync then failed with `UPSTREAM_UNAVAILABLE`.
+- Timestamps are UTC: a payment is dated by its day in Paris.
+- A loan's gain is the interest received, for a royalty too: the change of its brick price shows in the
+  account's value against its cost, not in the loan's gain.
+- A revenue split between projects is stored one row per project, and whole when the split is missing. If
+  Bricks ever added a split afterwards, both would be stored. Never seen; the balance would stay right.
 - Amounts are integer cents; a refunded contract is worth 0 and the wallet is outside the portfolio
   total.
 - A contract missing from a complete answer drops to 0: Bricks lists refunded contracts, so one it
@@ -175,11 +182,13 @@ Not imported: the interest net of tax, which Bricks gives as a total and not per
 
 ## Tests
 
-- `services/bricks-auth/test_portfolio_parser.py` — reconciliation and amount checks on synthetic data
+- `services/bricks-auth/test_portfolio_parser.py` — reconciliation and amount checks on synthetic data,
+  a contract's details and past prices, the wallet's operations
 - `services/bricks-auth/test_main.py` — URL allow-list, request guard, challenge detection, endpoint
   status mapping
 - `services/bricks-auth/test_sidecar_auth.py` — shared sidecar-key contract
 - `backend-rs/src/connectors/bricks/mod.rs` (unit) — the backend's portfolio checks
 - `backend-rs/tests/integration/connectors/bricks.rs` — sync writes, refunded and missing
-  contracts, session refresh and expiry, login mapping, against a stubbed sidecar
+  contracts, loans, wallet operations, past days, session refresh and expiry, login mapping, against a
+  stubbed sidecar
 - `frontend/src/components/sync/BricksPanel.test.tsx` — the code step, and a wrong code typed again

@@ -811,6 +811,95 @@ async fn the_curves_start_at_the_first_operation_and_not_at_the_connection() {
     assert_eq!(unexplained.count(), 1, "today's point only");
 }
 
+#[tokio::test]
+async fn a_brick_price_bricks_no_longer_gives_stays_in_the_curve() {
+    let read = |details: Value, state: &str| {
+        let mut body = portfolio(
+            vec![detailed("p-1", false, "150.00", details)],
+            "150.00",
+            "0",
+            state,
+        );
+        let mut bought = operation("o-1", "primary_purchase", Some("Projet p-1"), "-200.00");
+        bought["date"] = json!("2020-01-20");
+        body["operations"] = json!([operation("o-2", "topup_card", None, "200.00"), bought]);
+        body
+    };
+    let priced = |months: Value| {
+        let mut details = royalty_details(json!([]));
+        details["worth"] = months;
+        details
+    };
+    let february = json!({ "date": "2020-02-01", "valueEur": "180.00" });
+    let march = |value: &str| json!({ "date": "2020-03-01", "valueEur": value });
+    let sidecar = MockServer::start().await;
+    answer_in_turn(
+        &sidecar,
+        vec![
+            read(priced(json!([february, march("170.00")])), "s1"),
+            // The first month left the chart, and the next one was corrected.
+            read(priced(json!([march("160.00")])), "s2"),
+            read(Value::Null, "s3"),
+        ],
+    )
+    .await;
+    let app = app_with_sidecar(URL, &sidecar).await;
+    let (client, member_id) = admin(&app).await;
+    sync_stored(&app, &client, BANK, member_id, BASE).await;
+
+    for _ in 0..2 {
+        sync_again(&app, &client).await;
+        let stored = points(&app).await;
+        for (day, value) in [
+            ("2020-01-31", "200"),
+            ("2020-02-15", "180"),
+            ("2020-03-15", "160"),
+        ] {
+            let point = stored
+                .iter()
+                .find(|p| p.0 == "bricks_property_p-1" && p.1.to_string() == day)
+                .unwrap();
+            assert_eq!((point.2, point.3), (d(value), d("200")), "{day}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn two_contracts_of_one_name_get_no_past_days() {
+    let named = |id: &str| {
+        let mut contract = detailed(id, false, "500.00", Value::Null);
+        contract["name"] = json!("Projet A");
+        contract
+    };
+    // One of the two was sold back: what is left adds up to the other's value.
+    let mut gone = named("p-2");
+    gone["refunded"] = json!(true);
+    gone["valueEur"] = json!("0");
+    let mut body = portfolio(vec![named("p-1"), gone], "500.00", "0", "s");
+    body["operations"] = json!([
+        operation("o-1", "topup_card", None, "500.00"),
+        operation("o-2", "primary_purchase", Some("Projet A"), "-500.00"),
+        operation("o-3", "primary_purchase", Some("Projet A"), "-500.00"),
+        operation(
+            "o-4",
+            "obligation_principal_repayment_total",
+            Some("Projet A"),
+            "500.00"
+        ),
+    ]);
+    let sidecar = MockServer::start().await;
+    answer(&sidecar, "/portfolio", body).await;
+    let app = app_with_sidecar(URL, &sidecar).await;
+    let (client, member_id) = admin(&app).await;
+
+    sync_stored(&app, &client, BANK, member_id, BASE).await;
+
+    let stored = points(&app).await;
+    let drawn = |id: &str| stored.iter().filter(|p| p.0 == id).count();
+    assert_eq!(drawn("bricks_property_p-1"), 1, "today's point only");
+    assert!(drawn("bricks_wallet") > 1);
+}
+
 async fn points(
     app: &picsou::testing::TestApp,
 ) -> Vec<(String, chrono::NaiveDate, Decimal, Decimal)> {

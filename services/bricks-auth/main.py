@@ -643,9 +643,9 @@ async def complete(req: CompleteRequest) -> dict:
 
 
 async def _read_portfolio(page: Page) -> dict[str, Any]:
+    started = time.monotonic()
     if not await _signed_in(page):
         raise HTTPException(status_code=401, detail="SESSION_EXPIRED")
-    started = time.monotonic()
     properties = await _get(page, PROPERTIES_PATH)
     ongoing, refunded = contracts(properties)
     details = {}
@@ -658,13 +658,13 @@ async def _read_portfolio(page: Page) -> dict[str, Any]:
 
     async def read_history() -> None:
         nonlocal rows
+        rows = await _read_operations(page)
         for entry in refunded:
             property_id = entry["propertyId"].strip()
             try:
                 details[property_id] = await _get(page, PROPERTY_PATH.format(id=quote(property_id, safe="")))
             except HTTPException:
                 log.warning("Bricks refunded contract not read")
-        rows = await _read_operations(page)
 
     # The balances are read: the history takes what is left of the budget, and is left out past it.
     # shortcut: every operation is read again each time, five a page (about 0.3 s each); stop at

@@ -403,7 +403,14 @@ impl SyncStrategy for Strategy {
                 portfolio::write(state, conn, job.member_id, &account, &[], synced_at).await?;
             if let Some(saved) = saved {
                 details::write(conn, saved.id, contract, synced_at).await?;
-                if let Some(operations) = &prepared.operations {
+                // An operation names its project only: two of one name cannot be told apart.
+                let namesakes = prepared
+                    .contracts
+                    .iter()
+                    .filter(|c| c.name == contract.name);
+                if let Some(operations) = &prepared.operations
+                    && namesakes.count() == 1
+                {
                     history::write(state, conn, &saved, operations, contract, cost).await?;
                 }
             }
