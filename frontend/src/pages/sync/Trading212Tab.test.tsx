@@ -28,7 +28,7 @@ function renderTab(status: object) {
 
 function submitKey() {
   fireEvent.change(screen.getByLabelText('sync.trading212.apiKey'), { target: { value: ' key ' } })
-  fireEvent.change(screen.getByLabelText('sync.trading212.apiSecret'), { target: { value: ' secret ' } })
+  fireEvent.change(screen.getByLabelText(/^sync\.trading212\.apiSecret/), { target: { value: ' secret ' } })
   fireEvent.click(screen.getByRole('button', { name: 'sync.trading212.connect' }))
 }
 
@@ -42,11 +42,22 @@ describe('Trading212Tab', () => {
   it('sends the trimmed key and secret, typed in hidden fields', async () => {
     apiPost.mockResolvedValue({ data: null })
     renderTab(DISCONNECTED)
-    expect(await screen.findByLabelText('sync.trading212.apiSecret')).toHaveAttribute('type', 'password')
+    expect(await screen.findByLabelText(/^sync\.trading212\.apiSecret/)).toHaveAttribute('type', 'password')
     expect(screen.getByText('sync.unverifiedConnector')).toBeInTheDocument()
     submitKey()
     await vi.waitFor(() =>
       expect(apiPost).toHaveBeenCalledWith('/trading212/connect', { apiKey: 'key', apiSecret: 'secret' }),
+    )
+  })
+
+  it('takes a key that came without a secret', async () => {
+    apiPost.mockResolvedValue({ data: null })
+    renderTab(DISCONNECTED)
+    fireEvent.change(await screen.findByLabelText('sync.trading212.apiKey'), { target: { value: 'key' } })
+    expect(screen.getByLabelText(/^sync\.trading212\.apiSecret/)).not.toBeRequired()
+    fireEvent.click(screen.getByRole('button', { name: 'sync.trading212.connect' }))
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/trading212/connect', { apiKey: 'key', apiSecret: '' }),
     )
   })
 

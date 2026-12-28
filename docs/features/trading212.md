@@ -1,6 +1,6 @@
 # Feature: Trading 212
 
-> Last updated: 2026-12-27
+> Last updated: 2026-12-28
 
 > **Unverified.** Written from the [official API reference](https://docs.trading212.com/api), and tested on
 > synthetic answers alone. Nobody has run it on a real account yet: compare the balance, a purchase and a sale
@@ -15,7 +15,7 @@ fees and interest. Trading 212 has no API for CFD accounts. The API is in beta (
 
 1. In the Trading 212 app: **Settings → API (Beta) → Generate API key**. The key needs the account data,
    portfolio and history (orders, dividends, transactions) permissions, and never the one that places orders.
-   The secret is shown once. If the key is restricted to trusted IP addresses, the address of the server that
+   The secret is shown once; an older key has none, and the field stays empty. If the key is restricted to trusted IP addresses, the address of the server that
    runs Picsou must be among them.
 2. **Connections → Trading 212**: the key is tried by reading the account, then stored encrypted
    (`trading212_connection`, one row per member) with the positions it gave.
@@ -52,6 +52,7 @@ external id is `t212_<account id>`.
 | Written through the snapshot contract | [ADR](../decisions/2026-12-27-trading-212-through-the-snapshot-contract.md) |
 | Values from `walletImpact` | `currentPrice` is in the instrument's currency, which is pence for London |
 | Balance = positions + cash | `totalValue` was read at another moment, and the contract checks the sum |
+| A key without a secret goes alone in `Authorization` | `legacyApiKeyHeader` in the reference, which does not give its format: untested on a real key |
 | Only the query of `nextPagePath` is used | the key must never follow a host or a path an answer names |
 | A 429 waits for `x-ratelimit-reset` (60 s at most, 3 times) | limits are per account and per endpoint |
 

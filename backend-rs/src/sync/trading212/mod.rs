@@ -76,14 +76,11 @@ struct ConnectRequest {
 
 impl Validate for ConnectRequest {
     fn validate(&self, errors: &mut Errors) {
-        for (field, value) in [
-            ("apiKey", self.api_key.as_deref()),
-            ("apiSecret", self.api_secret.as_deref()),
-        ] {
-            errors
-                .not_blank(field, value)
-                .size(field, value, 0, MAX_KEY_CHARS);
-        }
+        let key = self.api_key.as_deref();
+        errors
+            .not_blank("apiKey", key)
+            .size("apiKey", key, 0, MAX_KEY_CHARS)
+            .size("apiSecret", self.api_secret.as_deref(), 0, MAX_KEY_CHARS);
     }
 }
 

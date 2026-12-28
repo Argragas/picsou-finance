@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use reqwest::StatusCode;
+use reqwest::header::AUTHORIZATION;
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -24,7 +25,8 @@ const MAX_PAGES: usize = 2_000;
 const MAX_WAITS: u32 = 3;
 const LONGEST_WAIT: i64 = 60;
 
-/// The key pair of a member, as pasted.
+/// The key of a member, as pasted. A key made before Trading 212 had secrets comes alone: its
+/// secret is empty.
 pub(super) struct Keys {
     pub key: String,
     pub secret: String,
@@ -237,18 +239,21 @@ async fn get<T: DeserializeOwned>(
     let base = state.config.sync_url("trading212").trim_end_matches('/');
     let mut waits = 0;
     let reply = loop {
-        let reply = state
+        let request = state
             .sync
             .trading212
             .http
-            .get(format!("{base}{path}{query}"))
-            .basic_auth(&keys.key, Some(&keys.secret))
-            .send()
-            .await
-            .map_err(|e| {
-                tracing::warn!("Trading 212 {path} unreachable: {}", e.without_url());
-                unavailable()
-            })?;
+            .get(format!("{base}{path}{query}"));
+        // `legacyApiKeyHeader` in the API reference: the key itself is the header.
+        let request = if keys.secret.is_empty() {
+            request.header(AUTHORIZATION, &keys.key)
+        } else {
+            request.basic_auth(&keys.key, Some(&keys.secret))
+        };
+        let reply = request.send().await.map_err(|e| {
+            tracing::warn!("Trading 212 {path} unreachable: {}", e.without_url());
+            unavailable()
+        })?;
         if reply.status() != StatusCode::TOO_MANY_REQUESTS {
             break reply;
         }

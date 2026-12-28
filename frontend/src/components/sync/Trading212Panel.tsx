@@ -42,7 +42,7 @@ export function Trading212Panel({ onConnected }: Trading212PanelProps = {}) {
 
   function handleConnect(e: React.FormEvent) {
     e.preventDefault()
-    if (!apiKey.trim() || !apiSecret.trim()) return
+    if (!apiKey.trim()) return
     setError(null)
     connectMutation.mutate({ apiKey: apiKey.trim(), apiSecret: apiSecret.trim() }, {
       onSuccess: () => {
@@ -106,6 +106,7 @@ export function Trading212Panel({ onConnected }: Trading212PanelProps = {}) {
           />
           <ConnectorField
             id="trading212-secret" kind="password" label={t('sync.trading212.apiSecret')}
+            required={false} hint={t('sync.trading212.apiSecretHint')}
             value={apiSecret} onChange={setApiSecret}
           />
           <ConnectorSubmit

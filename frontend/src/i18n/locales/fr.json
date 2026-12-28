@@ -2036,6 +2036,7 @@
       "reauthHint": "Trading 212 a refusé la clé enregistrée. Créez-en une nouvelle et collez-la ici pour reprendre la synchronisation.",
       "apiKey": "Clé API",
       "apiSecret": "Secret API",
+      "apiSecretHint": "Laissez vide si Trading 212 ne vous a donné qu'une clé.",
       "connect": "Connecter",
       "reconnect": "Remplacer la clé",
       "sync": "Synchroniser",
@@ -2053,7 +2054,7 @@
       "historyFailed": "L'historique n'a pas pu être importé. La prochaine synchronisation réessaiera.",
       "scopeNote": "Seuls les comptes en euros sont pris en charge. Les comptes CFD n'ont pas d'API.",
       "errors": {
-        "keyRefused": "Trading 212 a refusé cette clé API. Vérifiez la clé et son secret, ou créez-en une nouvelle.",
+        "keyRefused": "Trading 212 a refusé cette clé API. Vérifiez la clé et son secret, si elle en a un, ou créez-en une nouvelle.",
         "permissionMissing": "Cette clé ne peut pas lire le compte et ses positions. Créez-en une avec les autorisations données du compte et portefeuille.",
         "unsupportedCurrency": "Ce compte Trading 212 n'est pas en euros, ce qui n'est pas encore pris en charge.",
         "portfolioIncomplete": "Trading 212 a renvoyé des données incomplètes. Vos positions précédentes ont été conservées.",

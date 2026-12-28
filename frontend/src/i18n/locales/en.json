@@ -2036,6 +2036,7 @@
       "reauthHint": "Trading 212 refused the stored key. Create a new one and paste it here to resume syncing.",
       "apiKey": "API key",
       "apiSecret": "API secret",
+      "apiSecretHint": "Leave it empty if Trading 212 only gave you a key.",
       "connect": "Connect",
       "reconnect": "Replace the key",
       "sync": "Sync",
@@ -2053,7 +2054,7 @@
       "historyFailed": "The history could not be imported. The next sync tries again.",
       "scopeNote": "Only accounts in euros are supported. CFD accounts have no API.",
       "errors": {
-        "keyRefused": "Trading 212 refused this API key. Check the key and its secret, or create a new one.",
+        "keyRefused": "Trading 212 refused this API key. Check the key and its secret, if it has one, or create a new one.",
         "permissionMissing": "This key cannot read the account and its positions. Create one with the account data and portfolio permissions.",
         "unsupportedCurrency": "This Trading 212 account is not in euros, which is not supported yet.",
         "portfolioIncomplete": "Trading 212 returned incomplete data. Your previous positions were kept.",

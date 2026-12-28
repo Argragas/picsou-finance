@@ -10,7 +10,7 @@ use picsou::testing::{Client, Response, TestApp};
 use reqwest::StatusCode;
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
-use wiremock::matchers::{basic_auth, method, path, query_param};
+use wiremock::matchers::{basic_auth, header, method, path, query_param};
 use wiremock::{Mock, MockServer, Respond, ResponseTemplate};
 
 use crate::writer_free::{Slow, stays_writable_while};
@@ -272,6 +272,39 @@ async fn connecting_imports_the_positions_the_cash_and_the_history() {
     t.settled().await;
     assert_eq!(t.ids().await.len(), 5);
     assert_eq!(t.lines().await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_key_without_a_secret_is_sent_alone() {
+    let t = T212::start().await;
+    for (url_path, answer) in [
+        (SUMMARY, ok(summary("EUR", 900))),
+        (POSITIONS, ok(positions())),
+        (ORDERS, page(json!([]))),
+        (DIVIDENDS, page(json!([]))),
+        (MOVEMENTS, page(json!([]))),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(url_path))
+            .and(header("authorization", KEY))
+            .respond_with(answer)
+            .mount(&t.server)
+            .await;
+    }
+    let connect = |body: Value| t.client.post("/api/trading212/connect").json(&body).send();
+    let connected = connect(json!({"apiKey": KEY, "apiSecret": " "})).await;
+    assert_eq!(connected.status, StatusCode::NO_CONTENT);
+    assert_eq!(t.settled().await["historyStatus"], "COMPLETE");
+    // The stored key, read back, is sent the same way.
+    assert_eq!(t.sync().await.status, StatusCode::NO_CONTENT);
+    t.settled().await;
+
+    t.app.clock.advance(Duration::from_secs(61));
+    let absent = connect(json!({"apiKey": KEY})).await;
+    assert_eq!(absent.status, StatusCode::NO_CONTENT);
+    let no_key = connect(json!({"apiSecret": SECRET})).await;
+    assert_eq!(no_key.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(no_key.text().contains("apiKey"), "{}", no_key.text());
 }
 
 #[tokio::test]
