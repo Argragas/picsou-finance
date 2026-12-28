@@ -18,8 +18,10 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('@/features/accounts/hooks', () => ({
   usePortfolio: vi.fn(),
-  useCrowdfundingLoansByAccount: (ids: number[]) => new Map(ids.includes(20)
-    ? [[20, [{ id: 501, ticker: 'LPB-OPERATION-3F9A2C', repaid: false, gainPercent: 8.3 }]]] : []),
+  useCrowdfundingLoansByAccount: (ids: number[]) => new Map([
+    [20, [{ id: 501, ticker: 'LPB-OPERATION-3F9A2C', repaid: false, investedEur: 1000, interestEur: 83, gainPercent: 8.3 }]],
+    [21, [{ id: 502, ticker: 'BIENPRETER-3F9A2C', repaid: false, investedEur: 1000, interestEur: 60, netInterestEur: 42, gainPercent: 6 }]],
+  ].filter(([id]) => ids.includes(id as number)) as [number, unknown[]][]),
   useCrowdfundingLoans: (accountId: number, enabled: boolean) =>
     ({ data: enabled && accountId === 20 ? [{ id: 501, ticker: 'LPB-OPERATION-3F9A2C', repaid: false }] : [], isLoading: false }),
 }))
@@ -43,6 +45,7 @@ vi.mock('@/components/shared/HoldingDetailSheet', () => ({
 
 const { usePortfolio } = await import('@/features/accounts/hooks')
 const { PositionsCard } = await import('./PositionsCard')
+const { useAppStore } = await import('@/stores/app-store')
 
 const holding: PortfolioLine = {
   id: '1-AI.PA',
@@ -270,6 +273,19 @@ describe('PositionsCard', () => {
     } finally {
       document.documentElement.lang = ''
     }
+  })
+
+  it("reads a loan's gain net of tax when so chosen, on a platform that gives it only", () => {
+    const loan = (accountId: number, ticker: string): PortfolioLine => ({
+      ...holding, id: `${accountId}`, name: ticker, ticker, accountId, accountType: 'CROWDFUNDING', pnlPercent: 0, valueEur: 1000 - accountId,
+    })
+    setPortfolio([loan(20, 'LPB-OPERATION-3F9A2C'), loan(21, 'BIENPRETER-3F9A2C')])
+    useAppStore.setState({ interestBasis: 'net' })
+    render(<PositionsCard accountIds={ids(20, 21)} />)
+    useAppStore.setState({ interestBasis: 'gross' })
+    const [grossOnly, both] = screen.getAllByRole('listitem').map(row => row.textContent)
+    expect(grossOnly).toMatch(/\+8[.,]3\s?%/)
+    expect(both).toMatch(/\+4[.,]2\s?%/)
   })
 
   it("shows a crowdfunding platform's loan by its account and its loan's gain, not its ticker or a 0 % gain", () => {

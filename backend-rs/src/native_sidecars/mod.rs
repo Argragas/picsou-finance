@@ -7,12 +7,13 @@
 //! [`crate::connectors::sidecar::SidecarHttp`] dispatches directly in-process with zero
 //! network hop.
 //!
-//! Sofidy (`sofidy-auth`) and Linxea (`linxea-auth`) are native only: they have no Python
+//! Sofidy (`sofidy-auth`), Linxea (`linxea-auth`) and Bienprêter (`bienpreter-auth`) are native only: they have no Python
 //! counterpart and are always registered.
 //!
 //! [`premiere_brique`] is not registered: its sign-in needs a window, so Picsou Desktop's bridge
 //! serves `premiere-brique-auth` and calls the reader directly.
 
+pub mod bienpreter;
 pub mod bourso;
 pub mod cic;
 pub mod cmes;
@@ -218,6 +219,12 @@ impl NativeSidecars {
             )),
         );
         registry.register("natixis-auth", Arc::new(natixis::NativeNatixis::new()));
+        registry.register(
+            "bienpreter-auth",
+            Arc::new(bienpreter::NativeBienpreter::with_base_url(
+                config.native_sidecar_url("bienpreter"),
+            )),
+        );
         // Linxea has no Python sidecar: it is always served in-process.
         registry.register("linxea-auth", Arc::new(linxea::NativeLinxea::default()));
         registry.register(
@@ -277,6 +284,7 @@ fn canonical_service_name(name: &str) -> &str {
         "cic" | "cic-auth" => "cic-auth",
         "natixis" | "natixis-auth" => "natixis-auth",
         "bourso" | "bourso-auth" => "bourso-auth",
+        "bienpreter" | "bienpreter-auth" => "bienpreter-auth",
         "linxea" | "linxea-auth" => "linxea-auth",
         other => other,
     }

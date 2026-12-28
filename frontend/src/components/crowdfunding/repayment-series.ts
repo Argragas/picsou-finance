@@ -57,7 +57,7 @@ export function repaymentSeries(rows: LoanRepaymentMonth[], range: LoanRange, to
 
 /**
  * One loan's repayments by month, from its paid instalments (dated by payment, else by due date):
- * capital, and gross gains as the API counts interest (bonus and penalty included). A part a line
+ * capital, and gains as the API counts interest (bonus and penalty included). A part a line
  * left out is never counted as 0: its month is marked partial, as the API marks it.
  */
 export function loanRepaymentMonths(instalments: CrowdfundingInstalment[], today: string): LoanRepaymentMonth[] {

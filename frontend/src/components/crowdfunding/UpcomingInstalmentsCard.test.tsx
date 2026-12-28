@@ -204,4 +204,18 @@ describe('UpcomingInstalmentsCard', () => {
     // Nor does it ask for instalments it would not show.
     expect(upcoming).toHaveBeenLastCalledWith(3, 3, false)
   })
+
+  it('counts the interest net of tax when so chosen, and keeps an instalment without a net amount', () => {
+    const capital = { loanId: 2, amountEur: 507.5, capitalEur: 500, interestEur: 7.5, netInterestEur: 5.25 }
+    query = { isLoading: false, isError: false, data: [instalment({ netInterestEur: 7 }), instalment(capital)] }
+    const { rerender } = render(<UpcomingInstalmentsCard accountId={3} loans={running} onSelectLoan={vi.fn()} net />)
+    expect(screen.getByText('crowdfunding.upcoming.overMonths:3', { exact: false })).toHaveTextContent(/^\D*512\.25/)
+    expect(screen.getAllByText(/crowdfunding\.upcoming\.ofWhich/)[0]).toHaveTextContent(/ofWhich\D*12\.25/)
+    expect(rows()[1]).toHaveTextContent(/505\.25/)
+
+    query = { ...query, data: [instalment({}), instalment(capital)] }
+    rerender(<UpcomingInstalmentsCard accountId={3} loans={running} onSelectLoan={vi.fn()} net />)
+    expect(rows()).toHaveLength(2)
+    expect(rows()[0]).toHaveTextContent('\u2014')
+  })
 })

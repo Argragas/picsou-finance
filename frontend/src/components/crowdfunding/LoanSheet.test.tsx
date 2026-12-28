@@ -356,4 +356,20 @@ describe('LoanSheet', () => {
       expect(screen.queryByRole('button', { name: 'common.delete' })).not.toBeInTheDocument()
     })
   })
+
+  it('shows the interest after tax beside the gross one, and the other way round', () => {
+    const [paid, scheduled] = DETAIL.instalments
+    loan = {
+      ...DETAIL, netInterestEur: 38.5,
+      instalments: [{ ...paid, netInterestEur: 38.5 }, { ...scheduled, netInterestEur: 22.05 }],
+    }
+    const { rerender } = render(<LoanSheet accountId={3} loanId={12} open onClose={vi.fn()} />)
+    expect(screen.getByText(/38\.50 crowdfunding\.basis\.afterTax/)).toBeInTheDocument()
+
+    rerender(<LoanSheet accountId={3} loanId={12} open onClose={vi.fn()} net />)
+    expect(screen.getByText(/55\.00 crowdfunding\.basis\.beforeTax/)).toBeInTheDocument()
+    expect(screen.getByText('crowdfunding.netNote')).toBeInTheDocument()
+    // The schedule's amount follows: 400 of capital and 38.50.
+    expect(screen.getByText(/438\.50/)).toBeInTheDocument()
+  })
 })

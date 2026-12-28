@@ -61,6 +61,10 @@ describe('bundledHoldingLogoUrl', () => {
     expect(bundledHoldingLogoUrl('LPB-RENTAL-77aa01')).toBe('/providers/la-premiere-brique.svg')
   })
 
+  it('resolves a Bienprêter loan line by its ticker prefix', () => {
+    expect(bundledHoldingLogoUrl('BIENPRETER-3f9a2c')).toBe('/providers/bienpreter.svg')
+  })
+
   it('resolves known crypto, currencies, and major European ETF tickers', () => {
     expect(bundledHoldingLogoUrl('BTC')).toBe('/holdings/btc.svg')
     expect(bundledHoldingLogoUrl('EUR')).toBe('/holdings/eur.svg')
@@ -185,6 +189,7 @@ describe('providerLogoUrl', () => {
   // while the Connections page drew the bank's mark.
   it.each([
     ['BNP Paribas', '/providers/bnp-paribas.svg'],
+    ['Bienprêter', '/providers/bienpreter.svg'],
     ['Revolut', '/providers/revolut.svg'],
     ['American Express', '/providers/american-express.svg'],
     ['Wise Jars', '/providers/wise.svg'],

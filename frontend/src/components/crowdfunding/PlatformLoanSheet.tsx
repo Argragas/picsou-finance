@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { useCrowdfundingLoans } from '@/features/accounts/hooks'
+import { useAppStore } from '@/stores/app-store'
 import { LoanSheet } from './LoanSheet'
+import { givesNetInterest } from './net-interest'
 import { loanForLine } from './platform-line'
 
 interface PlatformLoanSheetProps {
@@ -20,7 +22,8 @@ export function PlatformLoanSheet({ line, onClose, fallback }: PlatformLoanSheet
   const loansQuery = useCrowdfundingLoans(line?.accountId ?? 0, line != null)
   // Demo mode answers `{}` to an endpoint it does not know.
   const loans = Array.isArray(loansQuery.data) ? loansQuery.data : []
+  const net = useAppStore(s => s.interestBasis) === 'net' && givesNetInterest(loans)
   const loan = line ? loanForLine(loans, line) : undefined
   if (line && !loansQuery.isLoading && !loan) return fallback
-  return <LoanSheet accountId={line?.accountId ?? 0} loanId={loan?.id ?? null} open={line != null} onClose={onClose} />
+  return <LoanSheet accountId={line?.accountId ?? 0} loanId={loan?.id ?? null} open={line != null} onClose={onClose} net={net} />
 }

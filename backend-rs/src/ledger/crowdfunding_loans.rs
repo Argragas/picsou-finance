@@ -44,7 +44,7 @@ pub struct LoanRecord {
     pub instalments: Vec<InstalmentRecord>,
 }
 
-/// One instalment, paid or scheduled; the amounts are gross of tax.
+/// One instalment, paid or scheduled; the amounts are gross of tax but `net_interest_eur`.
 #[derive(Debug, Clone, Default, PartialEq, DbFromRow)]
 pub struct InstalmentRecord {
     pub number: Option<i32>,
@@ -58,6 +58,8 @@ pub struct InstalmentRecord {
     pub interest_eur: Option<Decimal>,
     pub bonus_eur: Option<Decimal>,
     pub penalty_eur: Option<Decimal>,
+    /// The interest, bonus and penalty net of tax, when the platform gives it.
+    pub net_interest_eur: Option<Decimal>,
     pub extended: bool,
 }
 
@@ -106,7 +108,7 @@ const LOAN_COLUMNS: &str = "id, provider, product, project_key, name, status, ra
      collected_on, maturity_on, invested_eur, capital_repaid_eur, repaid, late, last_synced_at";
 const INSTALMENT_COLUMNS: &str = "i.loan_id, i.number, i.status, i.paid, i.due_on, i.paid_on, \
      i.amount_eur, i.capital_owed_before_eur, i.capital_eur, i.interest_eur, i.bonus_eur, \
-     i.penalty_eur, i.extended";
+     i.penalty_eur, i.net_interest_eur, i.extended";
 
 /// Writes each loan of `account_id` and replaces its instalments.
 pub async fn write(
@@ -170,8 +172,8 @@ pub async fn write(
             db::query(
                 "INSERT INTO crowdfunding_instalment (loan_id, number, status, paid, due_on, \
                  paid_on, amount_eur, capital_owed_before_eur, capital_eur, interest_eur, \
-                 bonus_eur, penalty_eur, extended) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+                 bonus_eur, penalty_eur, net_interest_eur, extended) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
             )
             .bind(loan_id)
             .bind(line.number)
@@ -185,6 +187,7 @@ pub async fn write(
             .bind(line.interest_eur)
             .bind(line.bonus_eur)
             .bind(line.penalty_eur)
+            .bind(line.net_interest_eur)
             .bind(line.extended)
             .execute(&mut *conn)
             .await?;

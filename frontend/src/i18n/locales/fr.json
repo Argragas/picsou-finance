@@ -1741,6 +1741,7 @@
       "amex": "Suivez le solde et les opérations de votre carte American Express.",
       "corum": "Suivez vos parts de SCPI et votre assurance-vie CORUM Life.",
       "sofidy": "Suivez vos parts de SCPI Sofidy et leur valeur de retrait.",
+      "bienpreter": "Prêts aux entreprises Bienprêter : contrats, échéances et porte-monnaie",
       "premiereBrique": "Crowdfunding immobilier La Première Brique : prêts, projets en collecte et porte-monnaie",
       "louve": "Suivez, en lecture seule, vos parts de SCPI achetées via Louve Invest et leur valeur de retrait.",
       "yomoni": "Assurance-vie Suravenir en gestion pilotée, avec le détail des supports",
@@ -2803,6 +2804,38 @@
         "formatChanged": "Le format du site Sofidy a changé. Vos données existantes ont été conservées.",
         "invalidData": "Sofidy a renvoyé des données incohérentes. Vos données existantes ont été conservées.",
         "serverError": "Impossible de joindre Sofidy. Veuillez réessayer."
+      }
+    },
+    "bienpreter": {
+      "title": "Bienprêter",
+      "login": "Adresse e-mail",
+      "password": "Mot de passe",
+      "otpCode": "Code de vérification",
+      "otpPrompt": "Bienprêter demande le code de votre double authentification. Saisissez-le ici.",
+      "connect": "Se connecter",
+      "connecting": "Connexion en cours…",
+      "validate": "Valider le code",
+      "validating": "Validation en cours…",
+      "sync": "Synchroniser",
+      "queued": "Synchronisation en attente…",
+      "syncing": "Synchronisation en cours…",
+      "syncSuccess": "Synchronisation Bienprêter terminée.",
+      "clearSession": "Déconnecter",
+      "noSession": "Aucune session active",
+      "sessionActive": "Session active",
+      "scope": "Synchronise vos prêts Bienprêter (capital restant dû, une ligne par contrat dans un seul compte), leurs échéances, le solde de votre porte-monnaie et ses opérations. Picsou n'enregistre pas votre mot de passe. Aux horaires prévus, Picsou actualise ces données si la session est encore valide. Si elle expire, reconnectez-vous.",
+      "errors": {
+        "tooManyAttempts": "Trop de tentatives. Veuillez patienter.",
+        "invalidCredentials": "Adresse e-mail ou mot de passe Bienprêter incorrect.",
+        "invalidCode": "Code de vérification incorrect ou expiré. Réessayez.",
+        "mfaTypeUnsupported": "Bienprêter demande une double authentification que Picsou ne sait pas valider.",
+        "authAttemptExpired": "La tentative de connexion a expiré. Recommencez.",
+        "sessionExpired": "La session Bienprêter a expiré. Veuillez vous reconnecter.",
+        "invalidSessionState": "La session Bienprêter enregistrée est inutilisable. Veuillez vous reconnecter.",
+        "portfolioIncomplete": "Bienprêter a renvoyé une liste de prêts incomplète. Vos données existantes ont été conservées.",
+        "formatChanged": "Le format du site Bienprêter a changé. Vos données existantes ont été conservées.",
+        "invalidData": "Bienprêter a renvoyé des données incohérentes. Vos données existantes ont été conservées.",
+        "serverError": "Impossible de joindre Bienprêter. Veuillez réessayer."
       }
     },
     "premiereBrique": {
@@ -4342,6 +4375,14 @@
   },
   "crowdfunding": {
     "grossNote": "Avant impôts et prélèvements sociaux",
+    "netNote": "Intérêts et gains après impôts et prélèvements sociaux",
+    "basis": {
+      "label": "Intérêts bruts ou nets",
+      "gross": "Brut",
+      "net": "Net",
+      "beforeTax": "bruts",
+      "afterTax": "nets"
+    },
     "project": "Projet",
     "status": "Statut",
     "rate": "Taux",
@@ -4426,11 +4467,13 @@
       "repayments": "Remboursements",
       "capital": "Capital remboursé",
       "gain": "Gains bruts",
+      "netGain": "Gains nets",
       "total": "total",
       "none": "Aucun remboursement pour l'instant",
       "emptySince": "Aucun remboursement sur la période · dernier en {{month}}",
       "error": "Impossible de lire les remboursements.",
       "interestSince": "d'intérêts depuis {{month}}",
+      "netInterestSince": "d'intérêts nets depuis {{month}}",
       "partial": "partiel : un montant n'a pas été communiqué"
     },
     "manual": {

@@ -197,6 +197,10 @@ pub enum SidecarBank {
     /// There is no `INVALID_OTP`: BoursoBank's only supported second factor is an app push, so no
     /// code is ever submitted.
     Bourso,
+    /// Bienprêter: e-mail and password, a code when the member turned it on. The session is the
+    /// site's cookies, "stay signed in" ticked, rewritten on every read; no password is stored, so
+    /// an expired session waits for the member. Served in-process only (no Python sidecar).
+    Bienpreter,
     /// Bricks.co always e-mails a code after the password, so no stored password can log in again
     /// unattended: the session (the browser state, about 30 days) waits for the member to reconnect.
     Bricks,
@@ -244,6 +248,7 @@ impl SidecarBank {
         SidecarBank::Amex,
         SidecarBank::Amundi,
         SidecarBank::BanquePopulaire,
+        SidecarBank::Bienpreter,
         SidecarBank::Bnp,
         SidecarBank::BourseDirect,
         SidecarBank::Bourso,
@@ -268,6 +273,7 @@ impl SidecarBank {
             Self::Amex => "amex",
             Self::Amundi => "amundi",
             Self::BanquePopulaire => "banque-populaire",
+            Self::Bienpreter => "bienpreter",
             Self::Bnp => "bnp",
             Self::BourseDirect => "bourse-direct",
             Self::Bourso => "bourso",
@@ -302,6 +308,7 @@ impl SidecarBank {
         match self {
             SidecarBank::CaisseEpargne
             | SidecarBank::BanquePopulaire
+            | SidecarBank::Bienpreter
             | SidecarBank::Bnp
             | SidecarBank::Bricks
             | SidecarBank::Lbp
@@ -342,6 +349,7 @@ impl SidecarBank {
             SidecarBank::Amex => "AMEX",
             SidecarBank::Amundi => "AMUNDI",
             SidecarBank::BanquePopulaire => "BANQUE_POPULAIRE",
+            SidecarBank::Bienpreter => "BIENPRETER",
             SidecarBank::Bnp => "BNP",
             SidecarBank::BourseDirect => "BOURSE_DIRECT",
             SidecarBank::Bourso => "BOURSO",
@@ -368,6 +376,7 @@ impl SidecarBank {
             SidecarBank::Amex => "amex_",
             SidecarBank::Amundi => "amundi_",
             SidecarBank::BanquePopulaire => "bp_",
+            SidecarBank::Bienpreter => "bienpreter_",
             SidecarBank::Bnp => "bnp_",
             SidecarBank::BourseDirect => "bd_",
             SidecarBank::Bricks => "bricks_",
@@ -393,6 +402,7 @@ impl SidecarBank {
             SidecarBank::Amex => "Amex",
             SidecarBank::Amundi => "Amundi",
             SidecarBank::BanquePopulaire => "Banque Populaire",
+            SidecarBank::Bienpreter => "Bienprêter",
             SidecarBank::Bnp => "BNP Paribas",
             SidecarBank::BourseDirect => "Bourse Direct",
             SidecarBank::Bourso => "BoursoBank",
@@ -418,6 +428,7 @@ impl SidecarBank {
             SidecarBank::Amex => "amex-auth",
             SidecarBank::Amundi => "amundi-auth",
             SidecarBank::BanquePopulaire => "banque-populaire-auth",
+            SidecarBank::Bienpreter => "bienpreter-auth",
             SidecarBank::Bnp => "bnp-auth",
             SidecarBank::BourseDirect => "bourse-direct-auth",
             SidecarBank::Bourso => "bourso-auth",
@@ -1057,6 +1068,41 @@ impl SidecarBank {
                     InternalError,
                     "Natixis Interépargne is temporarily unavailable",
                 ),
+            ],
+            SidecarBank::Bienpreter => &[
+                (
+                    InvalidCredentials,
+                    "Bienprêter rejected the e-mail or the password",
+                ),
+                (
+                    MfaTypeUnsupported,
+                    "Bienprêter asked for a second factor other than a code",
+                ),
+                (InvalidOtp, "Bienprêter rejected the verification code"),
+                (
+                    RateLimited,
+                    "Bienprêter is rate-limiting requests, try again later",
+                ),
+                (
+                    AuthAttemptExpired,
+                    "The Bienprêter authentication attempt expired",
+                ),
+                (SessionExpired, "The Bienprêter session expired"),
+                (
+                    InvalidSessionState,
+                    "The stored Bienprêter session is unusable",
+                ),
+                (
+                    PortfolioIncomplete,
+                    "Bienprêter returned an incomplete list of loans",
+                ),
+                (
+                    UpstreamFormatChanged,
+                    "The Bienprêter website format changed",
+                ),
+                (InvalidData, "Bienprêter returned invalid loan data"),
+                (UpstreamUnavailable, "Bienprêter is temporarily unavailable"),
+                (InternalError, "Bienprêter is temporarily unavailable"),
             ],
             SidecarBank::PremiereBrique => &[
                 (

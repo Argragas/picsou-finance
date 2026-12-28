@@ -1,7 +1,7 @@
 import type { CrowdfundingLoan } from '@/types/api'
 
 /** The platforms by the prefix they write their lines under, loans and subscriptions alike. */
-const PLATFORM_BY_LINE_PREFIX: Record<string, string> = { 'LPB-': 'La Première Brique' }
+const PLATFORM_BY_LINE_PREFIX: Record<string, string> = { 'LPB-': 'La Première Brique', 'BIENPRETER-': 'Bienprêter' }
 
 /** The prefixes a platform writes its lines under, loans and subscriptions alike. */
 const PLATFORM_LINE_PREFIXES = Object.keys(PLATFORM_BY_LINE_PREFIX)

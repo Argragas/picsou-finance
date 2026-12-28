@@ -46,6 +46,7 @@ pub const CANONICAL_ORDER: &[&str] = &[
     SidecarBank::SocieteGenerale.source(),
     SidecarBank::Bricks.source(),
     SidecarBank::PremiereBrique.source(),
+    SidecarBank::Bienpreter.source(),
     SidecarBank::Sofidy.source(),
     "louve",
 ];

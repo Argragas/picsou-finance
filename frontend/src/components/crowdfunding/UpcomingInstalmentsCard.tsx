@@ -14,6 +14,7 @@ import { formatDate, localeFromLanguage, toDate } from '@/lib/utils'
 import type { CrowdfundingLoan, UpcomingCrowdfundingInstalment } from '@/types/api'
 import { lateLoans } from './late-loans'
 import { isZeroInstalment, knownAmount, loanLogoUrl, platformName } from './loan-display'
+import { netInstalment } from './net-interest'
 
 /** Dozens of loans can be late at once: the late list shows five, the rest on demand. */
 const FIRST_ROWS = 5
@@ -54,6 +55,8 @@ interface UpcomingInstalmentsCardProps {
   onSelectLoan: (loanId: number) => void
   /** The account's platform, named on a loan entered by hand. */
   platform?: string | null
+  /** The interest reads net of tax: the member's choice, on a platform that gives it. */
+  net?: boolean
 }
 
 /**
@@ -63,7 +66,7 @@ interface UpcomingInstalmentsCardProps {
  * publishes every date and amount. A 0 € instalment (capitalised interest) pays nothing and is
  * left out.
  */
-export function UpcomingInstalmentsCard({ accountId, loans, onSelectLoan, platform }: UpcomingInstalmentsCardProps) {
+export function UpcomingInstalmentsCard({ accountId, loans, onSelectLoan, platform, net = false }: UpcomingInstalmentsCardProps) {
   const { t, i18n } = useTranslation()
   const locale = localeFromLanguage(i18n.resolvedLanguage ?? i18n.language)
   const [period, setPeriod] = useState<Period>(storedPeriod)
@@ -81,7 +84,9 @@ export function UpcomingInstalmentsCard({ accountId, loans, onSelectLoan, platfo
   // platform before the import says so) is not listed above, nor counted here.
   // Overdue instalments are the late loans' arrears, listed per loan below the list.
   // A 0 € instalment pays nothing; one without any amount is still due, its sum unknown.
-  const coming = rows.filter(line => byId.has(line.loanId) && !line.overdue && !isZeroInstalment(line))
+  // Filtered on the gross amounts: one with no net amount is unknown, not zero.
+  const due = rows.filter(line => byId.has(line.loanId) && !line.overdue && !isZeroInstalment(line))
+  const coming = net ? due.map(netInstalment) : due
   const shown = showsAll ? coming : coming.slice(0, SHOWN_FIRST)
   const hidden = coming.length - shown.length
   const shownLate = lateExpanded ? late : late.slice(0, FIRST_ROWS)

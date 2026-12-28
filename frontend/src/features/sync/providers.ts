@@ -9,6 +9,7 @@ import {
   cicApi,
   cmesApi,
   natixisApi,
+  bienpreterApi,
   premiereBriqueApi,
   sgApi,
   corumApi,
@@ -316,6 +317,15 @@ export const sidecarProviders = {
     clear: () => premiereBriqueApi.clearSession(),
     noSecondFactor: true,
   },
+  bienpreter: {
+    queryKey: syncKeys.bienpreter(),
+    refreshOnSuccess: ACCOUNT_VIEWS,
+    getStatus: () => bienpreterApi.getStatus(),
+    initiate: ({ login, password }: LoginCredentials) => bienpreterApi.initiateAuth(login, password),
+    complete: ({ processId, code }: SecondFactor) => bienpreterApi.completeAuth(processId, code ?? ''),
+    sync: () => bienpreterApi.sync(),
+    clear: () => bienpreterApi.clearSession(),
+  },
   sg: {
     queryKey: syncKeys.sg(),
     refreshOnSuccess: ACCOUNT_VIEWS,
@@ -350,6 +360,7 @@ export const panelFields = {
   amex: {},
   corum: {},
   premiereBrique: {},
+  bienpreter: { otp: [4, 10] },
   sg: { loginDigits: 8 },
 } satisfies Record<PanelProviderId, { otp?: [number, number]; loginDigits?: number }>
 

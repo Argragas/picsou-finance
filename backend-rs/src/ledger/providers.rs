@@ -24,6 +24,7 @@ pub const BANQUE_POPULAIRE: &str = "Banque Populaire";
 /// The externalAccountId prefix of Banque Populaire accounts.
 pub const BANQUE_POPULAIRE_ID_PREFIX: &str = "bp_";
 pub const PREMIERE_BRIQUE: &str = "La Première Brique";
+pub const BIENPRETER: &str = "Bienprêter";
 
 /// The affirmative allow-list of sidecar banks that get a per-job history sweep, as
 /// `external_account_id` prefixes. Source identity is the prefix (or the requisition id for
@@ -77,10 +78,10 @@ pub const PROVIDER_VALUED: &[&str] = &[
 /// Accounts never priced from market quotes: Natixis and CMES employer funds (provider-valued)
 /// are quoted nowhere, so a quote found for one of their tickers belongs to another instrument,
 /// and asking for their `NATIXIS-` / `CMES-` fund codes only gets 404s. La Première Brique's
-/// lines are loans, each carrying its own value (the capital still owed). Synced Linxea
+/// and Bienprêter's lines are loans, each carrying its own value (the capital still owed). Synced Linxea
 /// contracts are checked separately via [`Account::is_synced_linxea`] so manual accounts labelled
 /// `"Linxea"` keep live market pricing.
-pub const NEVER_MARKET_PRICED: &[&str] = &[NATIXIS, CMES, PREMIERE_BRIQUE];
+pub const NEVER_MARKET_PRICED: &[&str] = &[NATIXIS, CMES, PREMIERE_BRIQUE, BIENPRETER];
 
 /// The fund codes the Natixis and CMES syncs store as tickers (their `fund_code_prefix`).
 pub const NATIXIS_FUND_CODE_PREFIX: &str = "NATIXIS-";
@@ -89,12 +90,14 @@ pub const CMES_FUND_CODE_PREFIX: &str = "CMES-";
 pub const LINXEA_FUND_CODE_PREFIX: &str = "LINXEA-";
 /// The prefix of La Première Brique's loan and subscription lines.
 pub const PREMIERE_BRIQUE_LINE_PREFIX: &str = "LPB-";
+/// The prefix of Bienprêter's loan lines.
+pub const BIENPRETER_LINE_PREFIX: &str = "BIENPRETER-";
 
 /// The prefix of a line no market quotes, whatever its source: a position reported with neither
 /// an ISIN nor a ticker is stored under it (the snapshot contract of #1264).
 pub const UNLISTED_LINE_PREFIX: &str = "UNLISTED-";
 
-/// A Natixis, CMES or Linxea fund code, a La Première Brique loan or an unlisted line: no market
+/// A Natixis, CMES or Linxea fund code, a La Première Brique or Bienprêter loan or an unlisted line: no market
 /// quotes it, so neither Yahoo (prices, history, dividends) nor Nasdaq is asked for one.
 pub fn is_fund_code(ticker: &str) -> bool {
     let upper = ticker.trim().to_uppercase();
@@ -103,6 +106,7 @@ pub fn is_fund_code(ticker: &str) -> bool {
         CMES_FUND_CODE_PREFIX,
         LINXEA_FUND_CODE_PREFIX,
         PREMIERE_BRIQUE_LINE_PREFIX,
+        BIENPRETER_LINE_PREFIX,
         UNLISTED_LINE_PREFIX,
     ]
     .iter()
@@ -110,14 +114,18 @@ pub fn is_fund_code(ticker: &str) -> bool {
 }
 
 /// Whether a provider can be asked for a line's security profile (sector, country, composition).
-/// Not for a La Première Brique loan, nor for an unlisted line, whose profile is what its source
+/// Not for a La Première Brique or Bienprêter loan, nor for an unlisted line, whose profile is what its source
 /// says (`connectors::snapshot::classification`): the weekly sweep would only spend its batch on
 /// them, ahead of the member's real instruments, since a ticker never fetched goes first.
 pub fn has_security_profile(ticker: &str) -> bool {
     let upper = ticker.trim().to_uppercase();
-    ![PREMIERE_BRIQUE_LINE_PREFIX, UNLISTED_LINE_PREFIX]
-        .iter()
-        .any(|prefix| upper.starts_with(prefix))
+    ![
+        PREMIERE_BRIQUE_LINE_PREFIX,
+        BIENPRETER_LINE_PREFIX,
+        UNLISTED_LINE_PREFIX,
+    ]
+    .iter()
+    .any(|prefix| upper.starts_with(prefix))
 }
 
 /// The names built-in code knows accounts by: what the connectors write as `account.provider`,
@@ -141,6 +149,7 @@ const BUILT_IN_NAMES: &[&str] = &[
     CAISSE_EPARGNE,
     BANQUE_POPULAIRE,
     PREMIERE_BRIQUE,
+    BIENPRETER,
     SOCIETE_GENERALE,
     "American Express",
     "Amex",

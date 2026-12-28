@@ -62,4 +62,10 @@ describe('LoanInterestChange', () => {
     rerender(<LoanInterestChange accountId={3} period="1Y" now={NOW} />)
     expect(container).toBeEmptyDOMElement()
   })
+
+  it('sums the interest net of tax when so chosen', () => {
+    repayments = { data: ROWS.map(row => ({ ...row, netGainEur: row.gainEur / 2 })), isLoading: false }
+    render(<LoanInterestChange accountId={3} period="3M" now={NOW} net />)
+    expect(screen.getByTestId('change')).toHaveTextContent('10.25|crowdfunding.history.netInterestSince:September 2026')
+  })
 })

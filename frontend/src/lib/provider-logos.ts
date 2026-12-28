@@ -118,6 +118,7 @@ export const PROVIDER_LOGOS: Record<string, string> = {
   CORUM: '/providers/corum.svg',
   'LOUVE INVEST': '/providers/louve-invest.png',
   'LA PREMIÈRE BRIQUE': '/providers/la-premiere-brique.svg',
+  BIENPRÊTER: '/providers/bienpreter.svg',
   'BNP PARIBAS': '/providers/bnp-paribas.svg',
   REVOLUT: '/providers/revolut.svg',
   'AMERICAN EXPRESS': '/providers/american-express.svg',
@@ -143,6 +144,8 @@ export const HOLDING_PREFIX_LOGOS: Record<string, string> = {
   'NATIXIS-': '/providers/natixis-interepargne.svg',
   // `providers::PREMIERE_BRIQUE_LINE_PREFIX`: a loan's line (LPB-OPERATION-, LPB-RENTAL-, LPB-SUB-).
   'LPB-': '/providers/la-premiere-brique.svg',
+  // `providers::BIENPRETER_LINE_PREFIX`.
+  'BIENPRETER-': '/providers/bienpreter.svg',
 }
 
 /**

@@ -737,6 +737,9 @@ impl ConnectionRemoval for SyncConnectionRemoval {
                 });
             }
             K::Bricks => delete_sidecar(&state, &mut *conn, SidecarBank::Bricks, member_id).await?,
+            K::Bienpreter => {
+                delete_sidecar(&state, &mut *conn, SidecarBank::Bienpreter, member_id).await?
+            }
             K::PremiereBrique => {
                 // A sign-in still waiting on the sidecar must not bring the connection back: the
                 // member lock orders this removal with the sign-in's own check and insert.
@@ -823,6 +826,7 @@ fn sidecar_bank(kind: ConnectionKind) -> Option<SidecarBank> {
         K::Fortuneo => Some(SidecarBank::Fortuneo),
         K::Linxea => Some(SidecarBank::Linxea),
         K::Natixis => Some(SidecarBank::Natixis),
+        K::Bienpreter => Some(SidecarBank::Bienpreter),
         K::PremiereBrique => Some(SidecarBank::PremiereBrique),
         K::SocieteGenerale => Some(SidecarBank::SocieteGenerale),
         K::TradeRepublic => Some(SidecarBank::TradeRepublic),
@@ -1541,6 +1545,9 @@ impl SidecarSources for ConnectorSidecars {
             Some(Bank::Fortuneo) => connectors::fortuneo::resync_reporting(state, member_id).await,
             Some(Bank::Linxea) => connectors::linxea::resync_reporting(state, member_id).await,
             Some(Bank::Natixis) => connectors::natixis::resync_reporting(state, member_id).await,
+            Some(Bank::Bienpreter) => {
+                connectors::bienpreter::resync_reporting(state, member_id).await
+            }
             Some(Bank::PremiereBrique) => {
                 connectors::premiere_brique::resync_reporting(state, member_id).await
             }

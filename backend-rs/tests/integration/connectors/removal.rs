@@ -129,6 +129,14 @@ async fn a_login_finishing_after_its_connection_was_removed_does_not_bring_it_ba
             "/complete",
         ),
         (
+            B::Bienpreter,
+            "BIENPRETER_AUTH_URL",
+            "bienpreter_",
+            "auth/complete",
+            code(),
+            "/complete",
+        ),
+        (
             B::Corum,
             "CORUM_AUTH_URL",
             "corum_life_",
