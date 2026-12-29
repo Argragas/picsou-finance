@@ -65,6 +65,7 @@ struct TransactionData {
     external_id: Option<String>,
     date: Option<NaiveDate>,
     due_date: Option<NaiveDate>,
+    accounting_date: Option<NaiveDate>,
     amount: Option<Decimal>,
     currency: Option<String>,
     label: Option<String>,
@@ -140,6 +141,8 @@ pub struct PreparedTransaction {
     pub external_id: String,
     pub date: NaiveDate,
     pub due_date: Option<NaiveDate>,
+    /// When it entered the balance; the operation's date when the sidecar does not say.
+    pub booked_on: NaiveDate,
     pub amount: Decimal,
     pub label: String,
     pub type_code: Option<String>,
@@ -292,6 +295,7 @@ fn prepare_transactions(
             external_id: external_id.clone(),
             date,
             due_date: tx.due_date,
+            booked_on: tx.accounting_date.unwrap_or(date),
             amount,
             label: limit(
                 tx.label.as_deref(),
