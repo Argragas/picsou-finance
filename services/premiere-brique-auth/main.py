@@ -28,7 +28,6 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from camoufox.async_api import AsyncCamoufox
 from export_parser import (
     LABEL_MAX_LENGTH,
     NAME_MAX_LENGTH,
@@ -42,6 +41,7 @@ from export_parser import (
 )
 from fastapi import HTTPException
 from picsou_sidecar import CURSOR_MAX_SECONDS, configure_logging, create_app, proxy_from_env
+from picsou_sidecar.camoufox import AsyncCamoufox
 from picsou_sidecar.renewal import RenewalOnly, renewal_or_raise, renewed_cookies
 from playwright.async_api import (
     Browser,

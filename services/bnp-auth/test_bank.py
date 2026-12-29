@@ -1526,7 +1526,7 @@ class LaunchTest(unittest.TestCase):
         camoufox = MagicMock()
         camoufox.return_value.__aenter__ = AsyncMock(return_value=MagicMock(new_context=AsyncMock(return_value=MagicMock(
             route=AsyncMock(), route_web_socket=AsyncMock(), new_page=AsyncMock()))))
-        with patch.dict(sys.modules, {"camoufox": MagicMock(), "camoufox.async_api": SimpleNamespace(AsyncCamoufox=camoufox)}):
+        with patch.dict(sys.modules, {"picsou_sidecar.camoufox": SimpleNamespace(AsyncCamoufox=camoufox)}):
             run(bank.launch(BNP))
         # `True` would reach the browser as a boolean, which it refuses (#1206).
         self.assertIsInstance(camoufox.call_args.kwargs["humanize"], float)

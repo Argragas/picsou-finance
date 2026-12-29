@@ -26,9 +26,9 @@ from urllib.parse import quote, urlsplit
 from datetime import date
 from decimal import Decimal
 
-from camoufox.async_api import AsyncCamoufox
 from fastapi import HTTPException
 from picsou_sidecar import PendingStore, configure_logging, create_app, otp_field_detail
+from picsou_sidecar.camoufox import AsyncCamoufox
 from playwright.async_api import (
     Browser,
     BrowserContext,

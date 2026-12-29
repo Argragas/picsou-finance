@@ -4,8 +4,8 @@ import asyncio
 import platform
 import struct
 
-from camoufox.async_api import AsyncCamoufox
 from camoufox.pkgman import get_path
+from picsou_sidecar.camoufox import AsyncCamoufox
 
 
 async def smoke():
